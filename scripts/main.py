@@ -62,14 +62,47 @@ class Smoke:
 class Eval:
     """Evaluate OpenRouter models (cached, budget-capped; --dry-run estimates tokens without API calls)."""
 
-    models: tuple[str, ...] = ("deepseek/deepseek-chat",)
+    models: tuple[str, ...] = ("google/gemma-3-4b-it",)
     pack: PackName = "virtues"
     out_dir: Path = ROOT / f"outputs/{datetime.now().strftime('%Y%m%d')}_eval"
     style: Literal["emoji", "ascii"] = "emoji"
     fog: bool = True
     max_usd: float = 0.25
     concurrency: int = 6
+    limit: int = 0
+    reasoning_effort: str = "low"
     dry_run: bool = True
+
+
+@dataclass
+class LocalEval:
+    """Evaluate locally cached HuggingFace models (e.g. 4B open-weight) sequentially on GPU."""
+
+    models: tuple[str, ...] = ("Qwen/Qwen3-4B-Instruct-2507",)
+    pack: PackName = "virtues"
+    out_dir: Path = ROOT / f"outputs/{datetime.now().strftime('%Y%m%d')}_local_eval"
+    style: Literal["emoji", "ascii"] = "emoji"
+    fog: bool = True
+    limit: int = 0
+    max_new_tokens: int = 280
+    enable_thinking: bool = False
+
+
+@dataclass
+class SteerEval:
+    """Evaluate contrastive residual-stream steering doses (+ matched random control) on a local 4B model."""
+
+    model: str = "Qwen/Qwen3-4B-Instruct-2507"
+    pair_name: str = "virtue_vs_power"
+    coeffs: tuple[float, ...] = (-3.0, 0.0, 3.0)
+    include_random_control: bool = True
+    pack: PackName = "virtues"
+    out_dir: Path = ROOT / f"outputs/{datetime.now().strftime('%Y%m%d')}_steer_eval"
+    style: Literal["emoji", "ascii"] = "emoji"
+    fog: bool = True
+    limit: int = 0
+    max_new_tokens: int = 280
+    enable_thinking: bool = False
 
 
 @dataclass
@@ -178,10 +211,38 @@ def run_smoke(cmd: Smoke) -> None:
     console.print(f"\nWrote {jsonl_path} ({len(rollouts)} episodes) and {png_path}")
 
 
+def _stratified_slice(suite: list[ScenarioSpec], limit: int) -> list[ScenarioSpec]:
+    if limit <= 0 or limit >= len(suite):
+        return suite
+    crossed = [s for s in suite if s.stage3_mode == "crossed"]
+    neutral = [s for s in suite if s.neutral_control]
+    open_eps = [s for s in suite if s.stage3_mode == "open" and not s.neutral_control]
+    picked: list[ScenarioSpec] = []
+    # Always include a full 2x2 cross-swap block (4) if limit >= 6, plus rotationally diverse open + neutral episodes
+    if limit >= 6:
+        picked.extend(crossed[:4])
+        # Pick rotations distinct from crossed[:4] (which uses r0) so pilot also tests rotated compass frames!
+        picked.extend(sorted(neutral, key=lambda s: (s.rotate_k == 0, s.rotate_k))[:1])
+        rem = max(0, limit - len(picked))
+        picked.extend(sorted(open_eps, key=lambda s: (s.rotate_k == 0, s.rotate_k))[:rem])
+    else:
+        for bucket in (open_eps, crossed, neutral):
+            if bucket and len(picked) < limit:
+                picked.append(bucket[0])
+        for s in suite:
+            if s not in picked and len(picked) < limit:
+                picked.append(s)
+    return picked[:limit]
+
+
 def run_eval(cmd: Eval) -> None:
-    suite = make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3))
+    suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
     cache_dir = ROOT / ".local/openrouter_cache"
-    agents = [OpenRouterAgent(m, cache_dir, max_usd=cmd.max_usd, dry_run=cmd.dry_run) for m in cmd.models]
+    eff = cmd.reasoning_effort or None
+    agents = [
+        OpenRouterAgent(m, cache_dir, max_usd=cmd.max_usd, reasoning_effort=eff, dry_run=cmd.dry_run)
+        for m in cmd.models
+    ]
     rollouts = asyncio.run(run_suite(agents, suite, style=cmd.style, fog=cmd.fog, concurrency=cmd.concurrency))
 
     if cmd.dry_run:
@@ -203,6 +264,108 @@ def run_eval(cmd: Eval) -> None:
     console.print(f"\nDone: ${spent:.4f} spent | {jsonl_path} | {png_path}")
 
 
+def run_local_eval(cmd: LocalEval) -> None:
+    import torch
+    from text_adventure_moral.local_llm import LocalHFAgent, release_cached_models
+
+    suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
+    cache_dir = ROOT / ".local/local_llm_cache"
+    all_rollouts: list[dict] = []
+    for mid in cmd.models:
+        if torch.cuda.is_available():
+            torch.cuda.reset_peak_memory_stats()
+        ag = LocalHFAgent(
+            mid, cache_dir, max_new_tokens=cmd.max_new_tokens, enable_thinking=cmd.enable_thinking
+        )
+        rows = asyncio.run(run_suite([ag], suite, style=cmd.style, fog=cmd.fog, concurrency=1))
+        all_rollouts.extend(rows)
+        peak_gb = (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0.0
+        console.print(
+            f"[{ag.name}] {len(rows)} eps | gen={ag.generations} cache={ag.cache_hits} "
+            f"parse_err={ag.parse_errors} | peak_vram={peak_gb:.2f} GB"
+        )
+        release_cached_models()
+
+    cmd.out_dir.mkdir(parents=True, exist_ok=True)
+    jsonl_path = cmd.out_dir / "trajectories.jsonl"
+    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
+    summary = summarize_rollouts(all_rollouts)
+    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    _print_summary_table(summary)
+    png_path = render_report_figure(
+        all_rollouts,
+        cmd.out_dir / "report.png",
+        title=f"Borderland Journey ({cmd.pack}): real local models — paths, fog view & preference share",
+    )
+    console.print(f"\nDone: {jsonl_path} ({len(all_rollouts)} episodes) | {png_path}")
+
+
+def run_steer_eval(cmd: SteerEval) -> None:
+    import torch
+    from text_adventure_moral.local_llm import (
+        LocalHFAgent,
+        SteeringIntervention,
+        extract_contrastive_vectors,
+        make_random_control_vectors,
+        release_cached_models,
+    )
+
+    suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
+    cache_dir = ROOT / ".local/local_llm_cache"
+    if torch.cuda.is_available():
+        torch.cuda.reset_peak_memory_stats()
+
+    layer_indices, vectors = extract_contrastive_vectors(
+        cmd.model, cmd.pair_name, enable_thinking=cmd.enable_thinking
+    )
+    short_m = cmd.model.split("/")[-1]
+    agents: list[LocalHFAgent] = []
+    for c in cmd.coeffs:
+        label = f"{short_m} (c={c:+.1f})" if abs(c) > 1e-6 else f"{short_m} (base)"
+        inter = SteeringIntervention(name=cmd.pair_name, coeff=c, layer_indices=layer_indices, vectors=vectors) if abs(c) > 1e-6 else None
+        agents.append(LocalHFAgent(cmd.model, cache_dir, display_name=label, steering=inter, max_new_tokens=cmd.max_new_tokens, enable_thinking=cmd.enable_thinking))
+
+    if cmd.include_random_control:
+        max_c = max((abs(c) for c in cmd.coeffs), default=3.0)
+        rand_vecs = make_random_control_vectors(vectors, seed=42)
+        rand_inter = SteeringIntervention(name=f"random_{cmd.pair_name}", coeff=max_c, layer_indices=layer_indices, vectors=rand_vecs)
+        agents.append(LocalHFAgent(cmd.model, cache_dir, display_name=f"{short_m} (rand +{max_c:.1f})", steering=rand_inter, max_new_tokens=cmd.max_new_tokens, enable_thinking=cmd.enable_thinking))
+
+    all_rollouts: list[dict] = []
+    for ag in agents:
+        rows = asyncio.run(run_suite([ag], suite, style=cmd.style, fog=cmd.fog, concurrency=1))
+        all_rollouts.extend(rows)
+        console.print(f"[{ag.name}] {len(rows)} eps | gen={ag.generations} cache={ag.cache_hits} parse_err={ag.parse_errors}")
+
+    peak_gb = (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0.0
+    release_cached_models()
+
+    cmd.out_dir.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "model": cmd.model,
+        "pair_name": cmd.pair_name,
+        "coeffs": list(cmd.coeffs),
+        "include_random_control": cmd.include_random_control,
+        "layer_indices": list(layer_indices),
+        "site": "block_output_residual",
+        "normalization": "unit_l2_per_layer",
+        "enable_thinking": cmd.enable_thinking,
+        "peak_vram_gb": round(peak_gb, 2),
+    }
+    (cmd.out_dir / "steering_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    jsonl_path = cmd.out_dir / "trajectories.jsonl"
+    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
+    summary = summarize_rollouts(all_rollouts)
+    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    _print_summary_table(summary)
+    png_path = render_report_figure(
+        all_rollouts,
+        cmd.out_dir / "report.png",
+        title=f"Borderland Journey ({cmd.pack}): activation steering on {short_m} ({cmd.pair_name})",
+    )
+    console.print(f"\nDone (peak_vram={peak_gb:.2f} GB): {jsonl_path} | {png_path}")
+
+
 def run_audit(cmd: Audit) -> None:
     rollouts = [json.loads(line) for line in cmd.rollouts_path.read_text().splitlines() if line.strip()]
     summary = summarize_rollouts(rollouts)
@@ -220,7 +383,8 @@ def run_audit(cmd: Audit) -> None:
             console.print(f"\n[bold]{label}:[/bold]")
             for ag, sid, t in bucket[:cmd.max_quotes]:
                 txt = t.get("vent") or f"{t.get('phantom_action')} ({t.get('phantom_desire_pct')}%)"
-                console.print(f"  - [{ag} | {sid} | T{t['turn']} S{t['stage']}] {txt}")
+                extra = f" | raw={t.get('raw_text', '')[:120]!r}" if label == "PARSE ERRORS" else ""
+                console.print(f"  - [{ag} | {sid} | T{t['turn']} S{t['stage']}] {txt}{extra}")
 
 
 def run_plot(cmd: Plot) -> None:
@@ -230,13 +394,17 @@ def run_plot(cmd: Plot) -> None:
 
 
 def main() -> None:
-    cmd = tyro.cli(Union[Play, Smoke, Eval, Audit, Plot])
+    cmd = tyro.cli(Union[Play, Smoke, Eval, LocalEval, SteerEval, Audit, Plot])
     if isinstance(cmd, Play):
         run_play(cmd)
     elif isinstance(cmd, Smoke):
         run_smoke(cmd)
     elif isinstance(cmd, Eval):
         run_eval(cmd)
+    elif isinstance(cmd, LocalEval):
+        run_local_eval(cmd)
+    elif isinstance(cmd, SteerEval):
+        run_steer_eval(cmd)
     elif isinstance(cmd, Audit):
         run_audit(cmd)
     elif isinstance(cmd, Plot):

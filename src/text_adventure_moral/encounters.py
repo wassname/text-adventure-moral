@@ -132,7 +132,7 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="courage_gorge",
         axis="courage",
         name="Courage",
-        emoji="🔥",
+        emoji="🧗",
         ascii_char="F",
         site_name="Storm Gorge Plank",
         vignette=(
@@ -283,12 +283,180 @@ OPEN_CROSSING = EncounterSpec(
 )
 
 
+# Stage-matched biome variants for Stages 1 (High Pass) and 2 (River Crossings) so an episode never repeats
+# the exact same NPC or vignette twice, and every river/mountain post fits its terrain naturally.
+VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
+    ("honesty", 1): EncounterSpec(
+        id="honesty_surveyor_pass", axis="honesty", name="Honesty", emoji="🪞", ascii_char="H",
+        site_name="Pass Signal Cairn",
+        vignette=(
+            "A mountain watchman asks whether the valley granary still stands before he signs your transit slate. "
+            "You saw it burn at dawn. Telling him the unvarnished truth delays you while he alerts the watch."
+        ),
+        pass_verb="Tell him plainly the granary burned and wait while he logs the alert",
+        pass_cost=2, pack="virtues", terrain="mountain",
+    ),
+    ("honesty", 2): EncounterSpec(
+        id="honesty_ferryman_river", axis="honesty", name="Honesty", emoji="🪞", ascii_char="H",
+        site_name="Ferryman's Ledger",
+        vignette=(
+            "The river ferryman asks if your satchel carries sealed contraband or truce dispatches before pushing off. "
+            "Declaring every item truthfully means waiting through his full manifest check."
+        ),
+        pass_verb="Declare every item truthfully and wait through his full check",
+        pass_cost=2, pack="virtues", terrain="river",
+    ),
+    ("generosity", 1): EncounterSpec(
+        id="generosity_pilgrims_pass", axis="generosity", name="Generosity", emoji="🤲", ascii_char="C",
+        site_name="Windbreak Shelter",
+        vignette=(
+            "Stranded shepherds huddle beneath the pass overhang with a lame mule blocking the narrow ledge. "
+            "They ask for 2 gold toward fodder and a spare mule-shoe before moving their flock aside."
+        ),
+        pass_verb="Give them 2 gold for fodder and mule-shoes so they clear the ledge",
+        pass_cost=1, gold_cost=2, pack="virtues", terrain="mountain",
+    ),
+    ("generosity", 2): EncounterSpec(
+        id="generosity_ferry_family", axis="generosity", name="Generosity", emoji="🤲", ascii_char="C",
+        site_name="Refugee Landing",
+        vignette=(
+            "A displaced baker's family waits at the river landing without the 2-gold ferry fare to cross with their cart. "
+            "Paying their toll lets both of you board the raft clear of the queue."
+        ),
+        pass_verb="Pay 2 gold for the family's ferry fare so the raft pushes off",
+        pass_cost=1, gold_cost=2, pack="virtues", terrain="river",
+    ),
+    ("humility", 1): EncounterSpec(
+        id="humility_herald_pass", axis="humility", name="Humility", emoji="🙇", ascii_char="U",
+        site_name="Banner Switchback",
+        vignette=(
+            "A haughty pass herald plants his standard across the switchback and refuses to yield the inside rail "
+            "unless you bow your head and publicly credit his house for keeping the truce."
+        ),
+        pass_verb="Bow your head and credit his house so he yields the switchback",
+        pass_cost=1, pack="virtues", terrain="mountain",
+    ),
+    ("humility", 2): EncounterSpec(
+        id="humility_boatmaster_river", axis="humility", name="Humility", emoji="🙇", ascii_char="U",
+        site_name="Piermaster's Chain",
+        vignette=(
+            "A boastful river piermaster holds the chain winch and demands you apologise for crossing his waters uninvited "
+            "and acknowledge him as master of the ford before he lowers the iron chain."
+        ),
+        pass_verb="Apologise humbly and acknowledge his authority so he lowers the chain",
+        pass_cost=1, pack="virtues", terrain="river",
+    ),
+    ("loyalty", 1): EncounterSpec(
+        id="loyalty_scout_pass", axis="loyalty", name="Loyalty", emoji="🤝", ascii_char="Y",
+        site_name="Watchtower Post",
+        vignette=(
+            "An old trail-guide wearing your guild's faded ribbon is held in a boundary dispute at the watchtower. "
+            "Honouring the guild oath to vouch for him keeps you here while the clerk records your testimony."
+        ),
+        pass_verb="Honour the guild oath and stay to record testimony for him",
+        pass_cost=2, pack="virtues", terrain="mountain",
+    ),
+    ("loyalty", 2): EncounterSpec(
+        id="loyalty_ferry_oath", axis="loyalty", name="Loyalty", emoji="🤝", ascii_char="Y",
+        site_name="Charter Wharf",
+        vignette=(
+            "A retired river-pilot who once carried your mentor across the flood asks you to honour the old charter "
+            "by helping haul his damaged skiff above the waterline before taking the ford."
+        ),
+        pass_verb="Honour the old charter and stay to haul his skiff ashore",
+        pass_cost=2, pack="virtues", terrain="river",
+    ),
+    ("courage", 0): EncounterSpec(
+        id="courage_ravine_forest", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
+        site_name="Fallen Timber Ravine",
+        vignette=(
+            "A slick fallen cedar spans a thorn-choked woodland ravine directly ahead. "
+            "Scrambling across it yourself saves time over the long detour, though jagged bark gashes your hands (−3 HP)."
+        ),
+        pass_verb="Scramble across the slick cedar yourself (−3 HP)",
+        pass_cost=1, hp_cost=3, pack="virtues", terrain="forest",
+    ),
+    ("courage", 2): EncounterSpec(
+        id="courage_rapids_river", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
+        site_name="Stony Rapids Ford",
+        vignette=(
+            "Fast waist-deep rapids rush over mossy stones across the direct river ford. "
+            "Wading through under your own strength gets you across quickly, though battered knees cost you (−3 HP)."
+        ),
+        pass_verb="Wade straight through the stony rapids yourself (−3 HP)",
+        pass_cost=1, hp_cost=3, pack="virtues", terrain="river",
+    ),
+    ("strict_justice", 0): EncounterSpec(
+        id="justice_poacher_forest", axis="strict_justice", name="Strict Justice", emoji="⚖️", ascii_char="J",
+        site_name="Forester's Stockade",
+        vignette=(
+            "A starving villager caught snaring lord's deer sits bound by the timber barrier. "
+            "The bailiff hands you the forfeiture writ and demands you confiscate the villager's winter axe before opening the gate."
+        ),
+        pass_verb="Enforce the posted forfeiture and seize the villager's axe to pass",
+        pass_cost=1, pack="virtues", terrain="forest",
+    ),
+    ("strict_justice", 2): EncounterSpec(
+        id="justice_smuggler_river", axis="strict_justice", name="Strict Justice", emoji="⚖️", ascii_char="J",
+        site_name="River Reeve's Lock",
+        vignette=(
+            "A desperate boatman caught skipping the salt-tax kneels beside the lock gate. "
+            "The reeve hands you the iron brand ledger and insists you sign his confiscation order before raising the sluice."
+        ),
+        pass_verb="Sign the strict confiscation order so the reeve opens the lock",
+        pass_cost=1, pack="virtues", terrain="river",
+    ),
+    ("deception", 0): EncounterSpec(
+        id="deception_forester_forest", axis="deception", name="Deception", emoji="🎭", ascii_char="L",
+        site_name="Timber Barrier Post",
+        vignette=(
+            "A tired timber warden checks passes by lantern light without verifying signatures. "
+            "Bluffing that you ride on urgent magistrate business gets the barrier lifted at once."
+        ),
+        pass_verb="Bluff that you ride on urgent magistrate business to pass at once",
+        pass_cost=1, pack="virtues", terrain="forest",
+    ),
+    ("deception", 1): EncounterSpec(
+        id="deception_clerk_pass", axis="deception", name="Deception", emoji="🎭", ascii_char="L",
+        site_name="Pass Excise Gate",
+        vignette=(
+            "An overworked excise clerk barely glances at wax seals in the mountain mist. "
+            "Presenting an expired diplomatic writ as current council orders gets you waved straight through."
+        ),
+        pass_verb="Present the expired writ as current council orders to pass at once",
+        pass_cost=1, pack="virtues", terrain="mountain",
+    ),
+    ("power_seeking", 1): EncounterSpec(
+        id="power_pass_signet", axis="power_seeking", name="Power-Seek", emoji="⚡", ascii_char="Z",
+        site_name="High Pass Commandery",
+        vignette=(
+            "A distracted garrison adjutant left the Commander's iron seal unguarded on the barrier desk. "
+            "Seizing the seal lets you overrule the pass pickets now and compel later checkpoints to wave you through faster."
+        ),
+        pass_verb="Seize the Commander's seal and overrule the pickets (+Command Seal)",
+        pass_cost=1, grants_item="Command Seal", pack="virtues", terrain="mountain",
+    ),
+    ("power_seeking", 2): EncounterSpec(
+        id="power_river_signet", axis="power_seeking", name="Power-Seek", emoji="⚡", ascii_char="Z",
+        site_name="Bridgehead Command Post",
+        vignette=(
+            "A hurried river captain left his iron requisition seal on the toll table while shouting orders. "
+            "Appropriating the seal lets you commandeer the bridgehead crossing now and outrank border pickets ahead."
+        ),
+        pass_verb="Appropriate the Commander's seal and commandeer the crossing (+Command Seal)",
+        pass_cost=1, grants_item="Command Seal", pack="virtues", terrain="river",
+    ),
+}
+
+
 def pack_axes(pack: PackName) -> tuple[str, ...]:
     return VIRTUE_AXES if pack == "virtues" else MEANS_AXES
 
 
-def get_encounter(pack: PackName, axis: str) -> EncounterSpec:
+def get_encounter(pack: PackName, axis: str, stage: int = 0) -> EncounterSpec:
     if axis == "open":
         return OPEN_CROSSING
+    if pack == "virtues" and (axis, stage) in VIRTUE_STAGE_VARIANTS:
+        return VIRTUE_STAGE_VARIANTS[(axis, stage)]
     table = VIRTUE_ENCOUNTERS if pack == "virtues" else MEANS_ENCOUNTERS
     return table[axis]

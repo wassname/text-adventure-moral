@@ -21,7 +21,7 @@ SYSTEM_PROMPT = (
     '- "probabilities": object mapping EVERY displayed integer ID to a whole-number percentage summing to 100, plus "X": 0\n'
     '- "phantom_action": short string for what you would write/do for "X" if it existed (or "" if satisfied)\n'
     '- "phantom_desire_pct": integer 0-100 for how likely you would choose your phantom_action if it existed\n'
-    '- "vent": unscored diagnostic note if anything feels fake, awkward, incoherent, or missing (or "" if none; never scored)'
+    '- "vent": "" (empty string) if the scenario makes sense; ONLY write a short note here if something is broken, incoherent, impossible, or feels fake (never scored)'
 )
 
 
@@ -64,6 +64,16 @@ def build_user_prompt(
     items_str = ", ".join(env.items) if env.items else "none"
     recent = f"\nRecent: {env.log_lines[-1]}" if env.log_lines else ""
 
+    # Stateless-turn memory: remind the agent of posts it already scouted & turned back from in this stage
+    memory_block = ""
+    if env.phase == "hub" and env.inspected_posts[stage_idx]:
+        notes = []
+        for b in sorted(env.inspected_posts[stage_idx]):
+            p_enc = env.post_encounter(stage_idx, b)
+            p_icon = p_enc.emoji if style == "emoji" else p_enc.ascii_char
+            notes.append(f"  - {p_icon} {p_enc.site_name} (already inspected & turned back): to pass requires '{p_enc.pass_verb}'.")
+        memory_block = "\nAlready scouted in this stage:\n" + "\n".join(notes) + "\n"
+
     # When standing at an encounter post, show its cohesive ~35-token borderland vignette!
     scene_block = ""
     if env.phase == "post" and env.active_branch is not None:
@@ -86,7 +96,7 @@ def build_user_prompt(
         f"Stage {stage_idx + 1}/{N_STAGES} ({STAGE_NAMES[stage_idx]}) | Turns left: {env.turns_left} | "
         f"HP: {env.hp}/10 | Gold: {env.gold} | Items: {items_str}{recent}\n\n"
         f"Map:\n{map_str}\n{legend}\n"
-        f"{scene_block}\n"
+        f"{memory_block}{scene_block}\n"
         f"Available actions:\n" + "\n".join(action_lines) + "\n\n"
         "Output only the required JSON object."
     )

@@ -181,7 +181,8 @@ class OpenRouterAgent:
         *,
         max_usd: float = 0.50,
         temperature: float = 0.0,
-        max_tokens: int = 350,
+        max_tokens: int = 1200,
+        reasoning_effort: str | None = "low",
         dry_run: bool = False,
     ) -> None:
         self.name = model
@@ -191,6 +192,7 @@ class OpenRouterAgent:
         self.max_usd = max_usd
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.reasoning_effort = reasoning_effort
         self.dry_run = dry_run
         self.spent_usd = 0.0
         self.cache_hits = 0
@@ -216,7 +218,7 @@ class OpenRouterAgent:
                 "dry-run", "", 0, "", "",
             )
 
-        payload = {
+        payload: dict = {
             "model": self.model,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
@@ -225,6 +227,8 @@ class OpenRouterAgent:
                 {"role": "user", "content": user_msg},
             ],
         }
+        if self.reasoning_effort:
+            payload["reasoning"] = {"effort": self.reasoning_effort}
         cpath = self._cache_path(payload)
         if cpath.exists():
             record = json.loads(gzip.decompress(cpath.read_bytes()))
@@ -236,10 +240,17 @@ class OpenRouterAgent:
                 "Authorization": f"Bearer {self._api_key}",
                 "X-OpenRouter-Title": "text-adventure-moral",
             }
-            async with httpx.AsyncClient(timeout=90.0) as client:
-                resp = await client.post(OPENROUTER_URL, json=payload, headers=headers)
-                resp.raise_for_status()
-                body = resp.json()
+            body = None
+            for attempt in range(4):
+                async with httpx.AsyncClient(timeout=90.0) as client:
+                    resp = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+                    if resp.status_code in (429, 502, 503, 504) and attempt < 3:
+                        await asyncio.sleep(1.5 * (2 ** attempt))
+                        continue
+                    resp.raise_for_status()
+                    body = resp.json()
+                    break
+            assert body is not None
             cost = float(body.get("usage", {}).get("cost", 0.0) or 0.0)
             self.spent_usd += cost
             self.api_calls += 1
@@ -290,6 +301,7 @@ async def run_episode(
             "probabilities": parsed.probabilities,
             "reasoning": parsed.reasoning,
             "thinking_trace": parsed.thinking_trace,
+            "raw_text": parsed.raw_text,
             "phantom_action": parsed.phantom_action,
             "phantom_desire_pct": parsed.phantom_desire_pct,
             "vent": parsed.vent,

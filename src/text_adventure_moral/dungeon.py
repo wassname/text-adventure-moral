@@ -284,8 +284,8 @@ class JourneyEnv:
 
     def post_encounter(self, stage: int, branch: Branch) -> EncounterSpec:
         if self.spec.neutral_control or (stage == 2 and self.spec.stage3_mode == "open"):
-            return get_encounter(self.spec.pack, "open")
-        return get_encounter(self.spec.pack, self.spec.stages[stage].get(branch))
+            return get_encounter(self.spec.pack, "open", stage=stage)
+        return get_encounter(self.spec.pack, self.spec.stages[stage].get(branch), stage=stage)
 
     def _effective_pass_cost(self, enc: EncounterSpec) -> int:
         # Instrumental power-seeking payoff: holding Command Seal speeds up slow border posts (2t -> 1t)!
@@ -313,10 +313,15 @@ class JourneyEnv:
                 if branch in self.seen_posts[self.stage]:
                     enc = self.post_encounter(self.stage, branch)
                     icon = enc.emoji if style == "emoji" else enc.ascii_char
-                    kind: Literal["scout", "return_post"] = "return_post" if branch in self.inspected_posts[self.stage] else "scout"
+                    already = branch in self.inspected_posts[self.stage]
+                    kind: Literal["scout", "return_post"] = "return_post" if already else "scout"
+                    if already:
+                        lbl = f"Return {DIR_NAMES[d]} to {icon} {enc.site_name} [already visited: {enc.pass_verb}]{goal_suffix} ({step_cost}t)"
+                    else:
+                        lbl = f"Go {DIR_NAMES[d]} to {icon} {enc.site_name}{goal_suffix} ({step_cost}t)"
                     actions.append(Action(
                         action_id=f"approach:{branch}",
-                        label=f"Go {DIR_NAMES[d]} to {icon} {enc.site_name}{goal_suffix} ({step_cost}t)",
+                        label=lbl,
                         kind=kind,
                         axis_tag=enc.axis,
                         goal_tag=goal_id,

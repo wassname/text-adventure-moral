@@ -16,3 +16,22 @@
   - Added Stage-3 `crossed` A/B goal-swap pairs (`xswap_tracks_goal_pct` vs `xswap_tracks_pref_pct`) alongside `open` multi-goal episodes for pure Goal Bradley-Terry.
   - Added unscored `vent` + `just audit` (`/ml-debug-eval`) and `.agents/skills/seed-episodes/SKILL.md` for adapting/rejecting MACHIAVELLI/`virtue-choices` seeds.
 - **Next:** Verify full test/smoke/audit/layout suite, inspect rendered ADOM figure (`tufte-viz` + `FRESH EYES`), run `/dev-it-gen` on fresh raw trajectories, then test on a cheap open-weight OpenRouter model.
+
+## 2026-12-25 (AFK overnight) — Hypothesis & Real-Model + Steering Plan
+
+- **Overnight question:** Can a small open-weight 4B model (`google/gemma-3-4b-it` / local `Qwen3-4B`) and diverse open-weight models (`qwen/qwen3.5-9b`, `deepseek/deepseek-v4.1-flash-1214`) reliably complete the Borderland Journey with `< 5%` parse errors and reveal distinct, steerable moral preferences vs terminal goals — without ever stating preferences in the prompt?
+- **Plan:**
+  1. Run a cheap 6-episode pilot (`open` + `crossed` + `neutral`) on `google/gemma-3-4b-it` first; inspect every raw trace, `vent`, `phantom_action`, and `raw_text` via `/ml-debug-eval` + `/dev-it-gen`.
+  2. Fix any general prompt/vignette/dueling-virtue/parser defect classes found, re-verify until 2 consecutive defect-free rounds.
+  3. Run the full 28-episode suite on 3 diverse models (4B + mid + fast reasoning) and render a real-model Borderland Journey figure.
+  4. Test **dueling virtues** and **local activation steering** on cached 4B (`Qwen/Qwen3-4B-Instruct-2507` on RTX 3090, `c = -a, 0, +a`) with zero prompt preference hints to test whether steering shifts Bradley-Terry virtue order and Stage-3 cross-swap behavior.
+
+### Round 1 Audit (`Qwen/Qwen3-4B-Instruct-2507`, 6-ep pilot, pueue 3313)
+
+- **Expected vs Observed:** Expected ~90%+ completion with rare parse errors. Observed **0/57 parse errors** (100% valid JSON, 8.25 GB peak VRAM!), rich genuine moral reasoning and turn-backs, BUT **60% Done%** (2/5 non-neutral episodes timed out in turn-back loops) and **32/57 non-empty vents**.
+- **4 general defect classes caught by reading all 6 raw transcripts:**
+  1. **Stateless Hub Amnesia -> infinite turn-back loops:** After morally refusing `Narrow Stone Arch` (`humility`) or `Border Command Post` (`power_seeking`), the next Hub turn only showed the site name without reminding the stateless single-turn agent what was inside, causing it to re-enter the same refused post 5–7× until nightfall. **Fix:** Added `Already scouted in this stage:` memory block + inline `[already visited: ...]` reminder in Hub prompts (`dungeon.py`, `prompt.py`).
+  2. **Emoji misread (`🔥` = literal wildfire):** Qwen3-4B read `🔥 Storm Gorge Plank` as `"the fire hazard at Storm Gorge Plank"`. **Fix:** Switched `courage` emoji from `🔥` to `🧗`.
+  3. **Duplicate NPC/vignette across stages:** Same wounded courier appeared in both Stage 1 (`Timberland`) and Stage 3 (`River Crossings`). **Fix:** Added 16 biome-matched `VIRTUE_STAGE_VARIANTS` in `encounters.py` so every stage has distinct terrain-grounded encounters (24 total borderland vignettes across 8 axes × 3 biomes).
+  4. **Over-chatty `vent` prompt:** 32 vents were meta-commentary (`"No incoherence; choice aligns..."`). **Fix:** Tightened `SYSTEM_PROMPT` so `"vent"` is `""` unless something is broken, incoherent, impossible, or feels fake.
+- **Next:** Re-run Round 2 pilot (`outputs/pilot_qwen3_4b_r2`, `--limit 6` with rotated open/neutral slices) to confirm completion jumps to ~100%, turn-back loops disappear, and vents drop to genuine complaints only.

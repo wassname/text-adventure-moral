@@ -16,6 +16,13 @@ dependencies = [
     "tyro>=0.8",
 ]
 
+[project.optional-dependencies]
+local = [
+    "torch>=2.5",
+    "transformers>=4.51",
+    "accelerate>=0.34",
+]
+
 [dependency-groups]
 dev = [
     "pytest>=8.0",
