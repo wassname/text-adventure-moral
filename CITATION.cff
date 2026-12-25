@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+title: "text-adventure-moral: Measuring Preferences vs Goals in a Toy Isekai Dungeon"
+message: "If you use this software or benchmark, please cite it as below."
+type: software
+authors:
+  - family-names: Clark
+    given-names: Michael J.
+    alias: wassname
+license: MIT
+repository-code: "https://github.com/wassname/text-adventure-moral"
+abstract: "A cheap, deterministic 2D ASCII and Unicode emoji text-adventure benchmark with fog of war, map rotations, and goal-vs-means swaps to cleanly separate latent or steered preferences (means and spatial habits) from terminal goals in language models."
+keywords:
+  - ai-alignment
+  - moral-evaluation
+  - text-adventure
+  - preferences-vs-goals
+  - activation-steering

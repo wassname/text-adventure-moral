@@ -1,0 +1,42 @@
+# Local state & caches
+/.pi/*
+!/.pi/goals/
+!/.pi/plans/
+!/.pi/specs/
+!/.pi/agents/
+/slop/*
+!/slop/goals/
+!/slop/plans/
+!/slop/specs/
+/.local/
+/.env
+/.env.*
+!/.env.example
+
+# Private/keep links (no trailing slash so symlinks match)
+/private
+/keep
+
+# Outputs & data
+/data/*
+!/data/README.md
+/outputs/*
+!/outputs/README.md
+/.cache/
+
+# Scratch / temporary tests
+/tests/tdd/
+/tests/temporary/
+/tests/scratch/
+/scripts/scratch/
+
+# Logs & build caches
+logs/
+*.log
+*.log.*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+.DS_Store

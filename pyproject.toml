@@ -1,0 +1,40 @@
+[project]
+name = "text-adventure-moral"
+version = "0.1.0"
+description = "Toy 2D ASCII/emoji text-adventure dungeon for cleanly measuring and steering preferences (means/spatial habits) vs goals (terminal ends) in LLMs."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "loguru>=0.7",
+    "matplotlib>=3.9",
+    "numpy>=2.0",
+    "pillow>=10.0",
+    "python-dotenv>=1.0",
+    "rich>=13.7",
+    "tyro>=0.8",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+norecursedirs = ["tdd", "temporary", "scratch"]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+ignore = ["F722"]
+
+[tool.uv]
+exclude-newer = "8 days"
