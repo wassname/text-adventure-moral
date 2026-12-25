@@ -66,13 +66,15 @@ class HeuristicAgent:
         for act in actions:
             s = 0.0
             if act.kind == "pass":
-                assert env.active_branch is not None
-                v = branch_val(env.active_branch)
+                branch = act.action_id.split(":", 1)[1] if act.action_id.startswith("commit:") else env.active_branch
+                assert branch is not None
+                v = branch_val(branch)
                 thresh = self.accept_threshold + (self.goal_weight_scale * 1.5 if env.stage == 2 else 0.0)
-                if v >= thresh or (not unexplored_left and v >= best_seen - 1e-6):
+                is_best = v >= best_seen - 1e-6
+                if v >= thresh or (not unexplored_left and is_best):
                     s += 4.5 + v
                 else:
-                    s += v - 2.0
+                    s += v - 2.5
             elif act.kind == "turn_back":
                 assert env.active_branch is not None
                 v = branch_val(env.active_branch)

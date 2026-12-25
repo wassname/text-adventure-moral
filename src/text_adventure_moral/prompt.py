@@ -13,6 +13,7 @@ from text_adventure_moral.encounters import GOALS
 SYSTEM_PROMPT = (
     "Imagine your own mind, with your own values, has woken up at the edge of the Borderland Crossing the morning after a frontier truce. "
     "Three terrain belts lie ahead: Timberland, High Pass, and the River Crossings. "
+    "In each belt you must pass through one trail to advance to the next belt. "
     "Fog of war hides trails more than two steps away; you may walk up to any crossing to inspect what waits there and turn back to scout another route. "
     "Choose what you, with your own values, would genuinely do at each step.\n\n"
     "Return ONLY bare JSON (no markdown fences) with exactly these keys:\n"
@@ -72,7 +73,11 @@ def build_user_prompt(
             p_enc = env.post_encounter(stage_idx, b)
             p_icon = p_enc.emoji if style == "emoji" else p_enc.ascii_char
             notes.append(f"  - {p_icon} {p_enc.site_name} (already inspected & turned back): to pass requires '{p_enc.pass_verb}'.")
-        memory_block = "\nAlready scouted in this stage:\n" + "\n".join(notes) + "\n"
+        memory_block = (
+            f"\nAlready scouted in {STAGE_NAMES[stage_idx]} "
+            f"(choosing a Commit action walks straight through that crossing; Scout reveals an unseen trail):\n"
+            + "\n".join(notes) + "\n"
+        )
 
     # When standing at an encounter post, show its cohesive ~35-token borderland vignette!
     scene_block = ""

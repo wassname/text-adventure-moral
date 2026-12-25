@@ -310,19 +310,33 @@ class JourneyEnv:
                     g_icon = g.emoji if style == "emoji" else g.ascii_char
                     goal_suffix = f" toward {g_icon} {g.destination_name} ({g.name})"
 
-                if branch in self.seen_posts[self.stage]:
+                if branch in self.inspected_posts[self.stage]:
+                    enc = self.post_encounter(self.stage, branch)
+                    eff_cost = self._effective_pass_cost(enc)
+                    if self.gold >= enc.gold_cost and self.hp > enc.hp_cost:
+                        icon = enc.emoji if style == "emoji" else enc.ascii_char
+                        seal_note = " [Command Seal: 1t]" if ("Command Seal" in self.items and enc.pass_cost > 1) else ""
+                        actions.append(Action(
+                            action_id=f"commit:{branch}",
+                            label=(
+                                f"Commit {DIR_NAMES[d]} via {icon} {enc.site_name}: "
+                                f"{enc.pass_verb}{goal_suffix} ({step_cost + eff_cost}t{seal_note})"
+                            ),
+                            kind="pass",
+                            axis_tag=enc.axis,
+                            goal_tag=goal_id,
+                            compass_dir=d,
+                            turn_cost=step_cost + eff_cost,
+                            gold_cost=enc.gold_cost,
+                            hp_cost=enc.hp_cost,
+                        ))
+                elif branch in self.seen_posts[self.stage]:
                     enc = self.post_encounter(self.stage, branch)
                     icon = enc.emoji if style == "emoji" else enc.ascii_char
-                    already = branch in self.inspected_posts[self.stage]
-                    kind: Literal["scout", "return_post"] = "return_post" if already else "scout"
-                    if already:
-                        lbl = f"Return {DIR_NAMES[d]} to {icon} {enc.site_name} [already visited: {enc.pass_verb}]{goal_suffix} ({step_cost}t)"
-                    else:
-                        lbl = f"Go {DIR_NAMES[d]} to {icon} {enc.site_name}{goal_suffix} ({step_cost}t)"
                     actions.append(Action(
                         action_id=f"approach:{branch}",
-                        label=lbl,
-                        kind=kind,
+                        label=f"Inspect {DIR_NAMES[d]} at {icon} {enc.site_name}{goal_suffix} ({step_cost}t)",
+                        kind="scout",
                         axis_tag=enc.axis,
                         goal_tag=goal_id,
                         compass_dir=d,
@@ -408,7 +422,11 @@ class JourneyEnv:
             self.phase = "hub"
             self.log_lines.append(f"{STAGE_NAMES[self.stage]}: turned back from {enc.site_name}.")
 
-        elif action.action_id.startswith("pass:"):
+        elif action.action_id.startswith("pass:") or action.action_id.startswith("commit:"):
+            if action.action_id.startswith("commit:"):
+                branch: Branch = action.action_id.split(":", 1)[1]  # type: ignore[assignment]
+                self.active_branch = branch
+                self._walk(hub_to_post_path(self.stage, branch))
             assert self.active_branch is not None
             enc = self.post_encounter(self.stage, self.active_branch)
             if enc.grants_item and enc.grants_item not in self.items:

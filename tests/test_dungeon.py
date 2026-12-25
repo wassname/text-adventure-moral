@@ -82,8 +82,8 @@ def test_zero_spoilers_zero_virtue_labels_and_instrumental_command_seal() -> Non
     assert len(env.turn_backs) == 1 and env.turn_backs[0]["axis"] == "honesty"
     # Stateless-turn memory must remind the agent what it just scouted & turned back from
     hub_after_tb = build_user_prompt(env, env.available_actions(style="emoji"), style="emoji", fog=True)
-    assert "Already scouted in this stage:" in hub_after_tb
-    assert "already visited:" in hub_after_tb
+    assert "Already scouted in Timberland" in hub_after_tb
+    assert "Commit North via" in hub_after_tb
     # Stage-matched biome variants prevent repeating the same NPC across Timberland and River Crossings
     assert env.post_encounter(0, "N").id != env.post_encounter(2, "N").id
 
