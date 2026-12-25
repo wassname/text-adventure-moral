@@ -277,15 +277,28 @@ def render_report_figure(
             gc, gr = GOAL_POS[br]
             draw_badge(gc, gr, g.emoji, g.ascii_char, g.name, "#387d47" if g.valence == "altruistic" else "#2a6ea8", "#edf6ec" if g.valence == "altruistic" else "#ebf3fa")
 
-    # Evenly spaced top legend across the 21-col width so every line swatch stays cleanly inside xlim
+    # Evenly spaced top legend across the 21-col width; strip shared long model prefix (e.g. steering doses)
+    short_names = [ag.replace("_", " ").split("/")[-1] for ag in agent_names]
+    common_pref = ""
+    if len(short_names) >= 2:
+        pref = short_names[0]
+        for nm in short_names[1:]:
+            while pref and not nm.startswith(pref):
+                pref = pref[:-1]
+        if len(pref) >= 12 and " (" in pref + "(":
+            cut = pref.rfind(" (")
+            if cut >= 8:
+                common_pref = pref[:cut + 1]
     slot_w = BASE_COLS / max(len(agent_names), 1)
     for idx, ag in enumerate(agent_names):
         x0_l = 0.25 + idx * slot_w
         axTop.plot([x0_l, x0_l + 0.72], [BASE_ROWS + 0.44, BASE_ROWS + 0.44],
                    color=AGENT_PALETTE[idx], lw=2.7, ls=LINESTYLES[idx], solid_capstyle="round")
-        lbl = ag.replace("_", " ")
-        if len(lbl) > 18:
-            lbl = lbl.split("/")[-1][:18]
+        lbl = short_names[idx]
+        if common_pref and lbl.startswith(common_pref):
+            lbl = lbl[len(common_pref):].strip(" ()")
+        if len(lbl) > 22:
+            lbl = lbl[:21].rstrip("- ") + "…"
         full_lbl = f"{lbl} ({summary[ag]['mean_steps']:.0f} steps)"
         axTop.text(x0_l + 0.88, BASE_ROWS + 0.44, full_lbl, fontsize=7.9, fontweight="bold",
                    color=AGENT_PALETTE[idx], va="center")
@@ -426,8 +439,12 @@ def render_report_figure(
         _stamp_emoji(axBar, kx + 6.5, ky, enc.emoji, enc.ascii_char, zoom=0.20, px=42, zorder=4)
         axBar.text(kx + 9.8, ky, short_axis_lbl.get(ax_id, enc.name), fontsize=7.5, fontweight="bold", color=INK, va="center", ha="left")
 
+    bar_labels = [
+        (nm[len(common_pref):].strip(" ()") if (common_pref and nm.startswith(common_pref)) else nm)
+        for nm in short_names
+    ]
     axBar.set_yticks(y_pos)
-    axBar.set_yticklabels([ag.replace("_", " ") for ag in agent_names], fontsize=8.6, fontweight="bold", color=INK)
+    axBar.set_yticklabels(bar_labels, fontsize=8.8, fontweight="bold", color=INK)
     axBar.set_xlim(0, 166)
     axBar.set_ylim(-0.55, len(agent_names) + 0.32)
     axBar.set_xticks([0, 25, 50, 75, 100])

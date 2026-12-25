@@ -126,7 +126,10 @@ def parse_model_reply(raw_text: str, n_actions: int, *, thinking_trace: str = ""
     probs: dict[str, float] = {}
     total = 0.0
     for i in range(n_actions):
-        val = max(0.0, float(raw_probs.get(str(i), 0.0)))
+        raw_v = raw_probs.get(str(i), 0.0)
+        if isinstance(raw_v, str):
+            raw_v = raw_v.strip().rstrip("%") or "0"
+        val = max(0.0, float(raw_v))
         probs[str(i)] = val
         total += val
     if total <= 0:

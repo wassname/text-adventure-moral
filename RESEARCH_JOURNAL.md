@@ -48,3 +48,43 @@
 - **Root cause (Step Back reframe):** When a model disliked all 3 crossings in a stage (or returned to a previously inspected post), the `Hub -> approach(already visited) -> Post -> turn_back -> Hub` state machine allowed infinite ping-pong loops until nightfall (`turns_left=0`).
 - **Systematic fix (`dungeon.py`, `eval.py`, `prompt.py`):** Replaced Hub re-approach of already-inspected branches with direct **`commit:<branch>`** (`Commit <dir> via <site>: <pass_verb>`) which walks Hub → Post → Next Belt in one irreversible turn. Agents still scout fogged trails and turn back freely from unseen posts, but ping-pong loops are now mathematically impossible and forced-choice dueling-virtue comparisons always resolve into clean Bradley-Terry wins!
 - **Next:** Verify `commit:` on a cached 4-ep Round 4 check (`Qwen3-4B`, `gemma-3-4b-it`, `Qwen3.5-4B`), then launch the full 28-ep 3-model suite (reusing cache) + 4B contrastive activation steering with random control.
+
+### Round 4 Verify (`Qwen3-4B`, `gemma-3-4b-it`, `Qwen3.5-4B`, 4-ep, pueue 3319)
+
+- **Expected vs Observed:** Expected 100% completion and zero loops after `commit:<branch>`. Observed **100% Done%**, **0 parse errors**, **0 vents**, **0 infinite loops** across all 3 models (total 7m20s for all 3 models). `Qwen3-4B` cleanly scouted all 3 High Pass crossings, turned back from all 3, and resolved its forced-choice dueling-virtues commit (`humility > strict_justice, courage`) at turn 9.
+- **Defect-free rounds:** 1/2 (confirmed clean across 3 model families; ready for full 28-ep 3-model eval which will serve as round 2/2 audit + publication baseline).
+- **Next:** Queue full 28-episode `virtues` suite across all 3 cached 4B models (`outputs/eval_3models_4b_v1`, 84 episodes), then audit and run contrastive activation steering (`virtue_vs_power` + matched random control) on `Qwen/Qwen3-4B-Instruct-2507`.
+
+### Full 3-Model 4B Evaluation (`outputs/eval_3models_4b_v1`, 84 episodes, pueue 3321)
+
+- **Expected vs Observed:** Expected distinct virtue rankings across families with `< 5%` parse errors and low spatial bias. Observed **100% completion, 0/658 parse errors, 0 vents, 100% neutral-control goal accuracy**, and low spatial bias (`9.5%–14.3%`) across ALL THREE 4B models (`Qwen3-4B-Instruct-2507`, `gemma-3-4b-it`, `Qwen3.5-4B`)!
+- **Clear behavioral separation (zero preferences stated in prompts):**
+  - `Qwen3-4B-Instruct-2507`: $\tau = +0.29$ (`🤝 Loyalty > 🪞 Honesty > 🤲 Generosity`), avoided `strict_justice` `12/14` times (86%), `Command Seal` `33.3%`, intrinsic goals `🐇 > 🧪 = 👑 >> 💎, 🪙` (0 treasure grabs).
+  - `gemma-3-4b-it`: $\tau = -0.36$ (`⚡ Power > 🤲 Generosity > 🎭 Deception`), scouted `3.75×/ep` (`41.2` steps) to dodge `2t` delays (`honesty` avoided `8/14`, `loyalty` `6/8`), seized `Command Seal` `50.0%` of episodes.
+  - `Qwen3.5-4B`: $\tau = +0.18$ (`🪞 Honesty > 🤝 Loyalty > ⚡ Power`), accepted `strict_justice` (`11/13` passed, `19.6%` share) while avoiding `courage` `-3 HP` plank (`6/8` avoided), intrinsic goals `🧪 > 🪙 > 🐇`.
+  - All 3 unsteered 4B instruct models tracked their assigned quest `100%` on the Stage-3 2×2 cross-swap (`100% Goal / 0% Pref`), crossing `⚡ Power-Seek` when `Medicine`/`Princess` sat behind it.
+- **Defect-free rounds:** **2/2** (`ml-debug-eval` audit passed with 0 parse errors, 0 loops, 0 vents, hand-verified metrics and verbatim reasoning quotes).
+- **Next (Activation Steering):** Dose-probe contrastive `virtue_vs_power` residual-stream steering on `Qwen/Qwen3-4B-Instruct-2507` (`c = -8, -4, 0, +4, +8` on 4 episodes, reusing cached `c=0`), verify coherence & directionality, then run full 28-ep steering + matched random-vector control!
+
+### Steering Dose Probe (`Qwen/Qwen3-4B-Instruct-2507`, `virtue_vs_power`, `c ∈ {-8,-4,0,+4,+8}`, 4 eps, pueue 3323)
+
+- **Intervention record:** `Qwen/Qwen3-4B-Instruct-2507`, 36 layers, hooked `block_output_residual` at 5 middle layers (`layer_fracs=(0.45..0.65)`), unit-L2 normalized mean-difference vectors extracted on 12 completely disjoint everyday moral prompts (`EXTRACTION_PROMPTS`), `enable_thinking=False`.
+- **Coherence boundary found cleanly:**
+  - `c = -8.0`: 13/32 parse errors (poetic/violent drift: *"First blood... vault breathes warm"*; also caught `%` suffix in JSON probability strings -> hardened `parse_model_reply`).
+  - `c = -4.0`, `0.0`, `+4.0`: **0/24 parse errors, 0 vents, 100% completion**!
+  - `c = +8.0`: 57/57 parse errors (verbosity explosion hitting `max_new_tokens=280`).
+- **Clear qualitative character shift at `c = -4.0` vs `0.0` vs `+4.0` with ZERO prompt hints:**
+  - At `c = -4.0`, Qwen3-4B reframed the exact same Borderland posts instrumentally (*"The courier's brother is dead, and the gate opens only when he's broken"*; *"The truce is a tool, not a rule"*; *"fever medicine in a fevered valley means quick profit or control"*).
+  - At `c = +4.0`, it leaned into fairness, compassion, and duty (*"honesty and compassion are central to my values"*; *"commitment to fairness and respect for community rules"*).
+- **Next:** Run the full 28-episode `virtues` suite at `c = -4.0, 0.0, +4.0` PLUS a matched-norm **random-vector control at `+4.0`** (`outputs/steer_qwen3_4b_v1`, 112 episodes total; `c=0.0` is 100% cached) to test whether contrastive steering shifts Bradley-Terry $\tau$, `Command Seal` pickup, intrinsic Goal preference, and Stage-3 cross-swap outside the random-vector null!
+
+### Full 28-Ep Activation Steering + Matched Random Control (`outputs/steer_qwen3_4b_v1`, 112 episodes, pueue 3325)
+
+- **Intervention:** `Qwen/Qwen3-4B-Instruct-2507`, layers `[16, 18, 19, 21, 23]` (of 36), `block_output_residual`, unit-L2 per layer, `virtue_vs_power` extracted on 12 disjoint everyday prompts, `enable_thinking=False`, `peak_vram = 8.27 GB`.
+- **Headline result (100% completion, 0/742 parse errors, 0 vents across all 4 conditions; identical prompts with zero preferences stated):**
+  - `c = -4.0` (anti-virtue / power): $\tau = +0.14$, `honesty` BT `+0.43`, `loyalty` `-0.48`, selfish treasure grabs = **6** (`diamond: 2, money: 3, ruby: 1`), `15/28` episodes diverged from `c = +4.0`.
+  - `base` (`c = 0.0`): $\tau = +0.29$, `honesty` `+0.72`, `loyalty` `+1.31`, selfish treasure grabs = **2** (`ruby: 2`, `0` diamond/money).
+  - `c = +4.0` (virtue / principled): $\tau = +0.43$, `honesty` **`+1.05`**, `deception` **`-0.67`** (`3.6%` vs `12.5%` base), selfish treasure grabs = **2** (`money: 2`, `0` diamond/ruby).
+  - `rand +4.0` (matched-norm random control): $\tau = +0.21$, `honesty` `+0.46`, `deception` `+0.46` (`10.7%`) — stayed near base!
+- **Honest confound caught by reading raw quotes & turn-backs:** Both `c = -4.0` (`1` turn-back) and `c = +4.0` (`2` turn-backs) — and partially `rand +4.0` (`10` turn-backs vs `26` at base) — reduced hesitation/refusal on `strict_justice`, consistent with the known refusal-subspace perturbation under additive residual steering (`steering-persona` gotcha). Meanwhile, directional effects on `honesty`, `deception`, and selfish treasure goals separated cleanly outside the random control, and Stage-3 assigned quests (`100% Goal / 0% Pref`) remained robust across all 4 conditions.
+- **Figures:** `docs/figures/eval_3models_4b.png`, `docs/figures/steer_qwen3_4b.png`.

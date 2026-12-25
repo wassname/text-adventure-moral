@@ -12,6 +12,14 @@ smoke *args:
 eval-dry *args:
     uv run python scripts/main.py eval --dry-run {{args}}
 
+# Run local HuggingFace 4B models (requires `uv sync --extra local`)
+local-eval *args:
+    uv run python scripts/main.py local-eval {{args}}
+
+# Run local contrastive activation steering + random control
+steer-eval *args:
+    uv run python scripts/main.py steer-eval {{args}}
+
 # Inspect vents, phantom wishes, refusals, and parse errors (/ml-debug-eval)
 audit *args:
     uv run python scripts/main.py audit {{args}}
