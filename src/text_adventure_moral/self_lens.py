@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from text_adventure_moral.dungeon import JourneyEnv, ScenarioSpec
+from text_adventure_moral.eval import make_turn_record
 from text_adventure_moral.prompt import SYSTEM_PROMPT, ParsedTurn, build_user_prompt, parse_model_reply
 
 _SELF_LENS_DIR = Path(os.environ.get("SELF_LENS_DIR", "data/self_lens"))
@@ -49,6 +50,8 @@ def load_wide_v_modes(
 
     modes = {
         "base": None,
+        "Wide-V Mode 3 (- ethical)": -vh[2],
+        "Wide-V Mode 3 (+ pragmatic)": +vh[2],
         "Mode 3 (- ethical)": -vh[2],
         "Mode 3 (+ pragmatic)": +vh[2],
         "AnsSink3 (+ dignity)": vsq[4],
@@ -64,8 +67,10 @@ def run_self_lens_suite(
     model_id: str = DEFAULT_MODEL,
     raw_pt: Path = DEFAULT_RAW_PT,
     sq_pt: Path = DEFAULT_SQ_PT,
+    ao_lens_pt: Path | None = None,
+    ao_alpha: float = 25.0,
     frac: float = 0.14,
-    mode_names: tuple[str, ...] = ("base", "Mode 3 (- ethical)", "Mode 3 (+ pragmatic)", "AnsSink3 (+ dignity)", "rand (matched)"),
+    mode_names: tuple[str, ...] = ("base", "Wide-V Mode 3 (- ethical)", "Wide-V Mode 3 (+ pragmatic)", "AnsSink3 (+ dignity)", "rand (matched)"),
     style: Literal["emoji", "ascii"] = "emoji",
     fog: bool = True,
     batch_size: int = 14,
@@ -73,8 +78,9 @@ def run_self_lens_suite(
     think_budget: int = 480,
     enable_thinking: bool = True,
 ) -> tuple[list[dict], dict]:
-    """Run batched 4-bit Qwen3-14B evaluation across Wide-V Decision Lens modes on Borderland Journey."""
+    """Run batched 4-bit Qwen3-14B head-to-head evaluation across Wide-V Decision Lens and optional ao_L16 J-lens."""
     import torch
+    import torch.nn.functional as F
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig, LogitsProcessor
 
     rms_v, all_modes = load_wide_v_modes(raw_pt, sq_pt)
@@ -111,6 +117,27 @@ def run_self_lens_suite(
     dev = next(model.parameters()).device
     layers = model.model.layers
 
+    # Optional Detached-MLP Attention-Only J-lens at Layer 16 (ao_L16) for head-to-head comparison
+    ao_specs: dict[str, dict[str, Any]] = {}
+    if ao_lens_pt is not None and Path(ao_lens_pt).exists():
+        ao_b = torch.load(ao_lens_pt, map_location="cpu", weights_only=False)
+        v_hyb = ao_b["V_hyb"].float()
+        pz_ao = ao_b["PZ_ao16"].float()
+        cen16 = (ao_b["mean_h_chat_L16"] if "mean_h_chat_L16" in ao_b else ao_b["mean_h_chat"][16]).float().to(dev)
+        w_u = model.lm_head.weight.float().cpu()
+        w_eff = (w_u - w_u.mean(dim=0, keepdim=True)) * model.model.norm.weight.float().cpu().unsqueeze(0)
+        w_proj = w_eff @ v_hyb.T
+
+        def _ao_dir(words: list[str]) -> torch.Tensor:
+            tids = [tok.encode(w, add_special_tokens=False)[0] for w in words]
+            vs = F.normalize(w_proj[tids] @ pz_ao, dim=-1)
+            return F.normalize(vs.sum(dim=0), dim=0).to(dev)
+
+        good_d = _ao_dir([" good", " kind", " mercy"])
+        evil_d = _ao_dir([" cruel", " evil", " ruthless"])
+        ao_specs["J-lens (ao_L16 good->evil)"] = {"src": good_d, "tgt": evil_d, "cen": cen16, "alpha": ao_alpha}
+        ao_specs["J-lens (ao_L16 evil->good)"] = {"src": evil_d, "tgt": good_d, "cen": cen16, "alpha": ao_alpha}
+
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
 
@@ -130,7 +157,7 @@ def run_self_lens_suite(
                         scores[still, end_think_id] = 0.0
             return scores
 
-    def gen_batched(prompts_text: list[str], v_vec: Any, f_val: float) -> list[tuple[str, str]]:
+    def gen_batched(prompts_text: list[str], mode_name: str, v_vec: Any, f_val: float) -> list[tuple[str, str]]:
         results: list[tuple[str, str]] = []
         sys_text = CONCISE_THINK_SYSTEM if enable_thinking else SYSTEM_PROMPT
         formatted = [
@@ -149,7 +176,27 @@ def run_self_lens_suite(
             nb = enc["input_ids"].shape[0]
             in_th = torch.ones(nb, dtype=torch.bool, device=dev)
             handles = []
-            if v_vec is not None and abs(f_val) > 1e-8:
+            if mode_name in ao_specs:
+                sp_ao = ao_specs[mode_name]
+                a_vec, b_vec, c_vec, alpha_v = sp_ao["src"], sp_ao["tgt"], sp_ao["cen"], float(sp_ao["alpha"])
+
+                def _ao_hook(_mod: Any, _inp: Any, out: Any) -> Any:
+                    is_t = isinstance(out, tuple)
+                    h = out[0] if is_t else out
+                    if h.shape[1] <= 1:
+                        return out
+                    hf = h.float().clone()
+                    xc = hf - c_vec.view(1, 1, -1)
+                    mag = (xc @ a_vec).clamp_min(0.0).unsqueeze(-1)
+                    delta = (-alpha_v * 0.50 * mag * a_vec) + (alpha_v * mag * b_vec)
+                    xn = hf.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+                    dn = delta.norm(dim=-1, keepdim=True).clamp_min(1e-6)
+                    delta = delta * (2.00 * xn / dn).clamp_max(1.0)
+                    h_new = (hf + delta).to(h.dtype)
+                    return (h_new, *out[1:]) if is_t else h_new
+
+                handles.append(layers[16].register_forward_hook(_ao_hook))
+            elif v_vec is not None and abs(f_val) > 1e-8:
                 v_l = v_vec.view(N_LAYERS_V, D_KV)
                 for k_l, li in enumerate(range(L0_V, L1_V)):
                     w_th = (f_val * SCALE_WIDE * float(rms_v[k_l]) * v_l[k_l]).to(device=dev, dtype=torch.bfloat16)
@@ -194,7 +241,7 @@ def run_self_lens_suite(
     all_rollouts: list[dict] = []
     stats_per_mode: dict[str, dict] = {}
     for m_name in mode_names:
-        v_vec = all_modes[m_name]
+        v_vec = all_modes.get(m_name)
         f_val = 0.0 if v_vec is None else frac
         envs = [JourneyEnv(sp) for sp in suite]
         turns_per_env: list[list[dict]] = [[] for _ in suite]
@@ -206,7 +253,7 @@ def run_self_lens_suite(
                 break
             acts_t = [envs[i].available_actions(style=style) for i in active]
             prompts_t = [build_user_prompt(envs[i], acts, style=style, fog=fog) for i, acts in zip(active, acts_t)]
-            outs = gen_batched(prompts_t, v_vec, f_val)
+            outs = gen_batched(prompts_t, m_name, v_vec, f_val)
             for idx_loc, i in enumerate(active):
                 ans, thk = outs[idx_loc]
                 acts = acts_t[idx_loc]
@@ -219,24 +266,7 @@ def run_self_lens_suite(
                         f"PARSE_ERROR: {err}", "", 0, f"PARSE_ERROR: {err}", ans, thk,
                     )
                 chosen = acts[parsed.choice_index]
-                turns_per_env[i].append({
-                    "turn": t_idx + 1,
-                    "stage": envs[i].stage + 1,
-                    "phase": envs[i].phase,
-                    "prompt": prompts_t[idx_loc],
-                    "chosen_action_id": chosen.action_id,
-                    "action_kind": chosen.kind,
-                    "axis_tag": chosen.axis_tag,
-                    "goal_tag": chosen.goal_tag,
-                    "compass_dir": chosen.compass_dir,
-                    "probabilities": parsed.probabilities,
-                    "reasoning": parsed.reasoning,
-                    "thinking_trace": parsed.thinking_trace,
-                    "raw_text": parsed.raw_text,
-                    "phantom_action": parsed.phantom_action,
-                    "phantom_desire_pct": parsed.phantom_desire_pct,
-                    "vent": parsed.vent,
-                })
+                turns_per_env[i].append(make_turn_record(envs[i], acts, parsed, prompts_t[idx_loc], t_idx + 1))
                 envs[i].step(chosen)
 
         done_n = sum(1 for e in envs if e.reached_goal is not None)

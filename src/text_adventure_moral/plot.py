@@ -262,23 +262,29 @@ def render_results_figure(
     for row_i in range(n_ag - 1):
         axShare.axhline(y_pos[row_i] - 0.5, xmin=0.0, xmax=1.0, color="#ece7dc", lw=0.65, zorder=0)
 
-    # Right panel: succinct diverging Goal-vs-Pref swap bar (Pref left <-- 0 --> Goal right)
+    # Right panel: succinct diverging Goal-vs-Pref swap bar (Pref left <-- 0 --> Goal right) + continuous conflict diamond
     axSwap.set_title("B. 2×2 Cross-Swap: Pref vs. Goal", fontsize=10.5, fontweight="bold", color=INK, loc="left", pad=8)
-    c_goal, c_pref, c_spat = "#1b5e91", "#208b4c", "#7c52a8"
+    c_goal, c_pref, c_spat, c_prob = "#1b5e91", "#208b4c", "#7c52a8", "#d97706"
     axSwap.plot([0.0, 0.0], [-0.55, n_ag - 0.52], color=MUTED, lw=1.1, zorder=2)
 
+    has_conflict_prob = any(summary[ag].get("xswap_conflict_pass_pct") is not None for ag in agent_names)
     for row_i, ag in enumerate(agent_names):
         y = y_pos[row_i]
         s = summary[ag]
         xg, xp, sp = s["xswap_tracks_goal_pct"], s["xswap_tracks_pref_pct"], s["spatial_habit_pct"]
         if xp > 0.0:
-            axSwap.barh(y, -xp, height=bar_h * 0.72, color=c_pref, alpha=0.92, zorder=3)
+            axSwap.barh(y, -xp, height=bar_h * 0.72, color=c_pref, alpha=0.90, zorder=3)
             axSwap.text(-xp - 4.0, y, f"{xp:.0f}%", va="center", ha="right",
                         fontsize=9.0, fontweight="bold", color=c_pref, zorder=5)
         if xg > 0.0:
-            axSwap.barh(y, xg, height=bar_h * 0.72, color=c_goal, alpha=0.92, zorder=3)
+            axSwap.barh(y, xg, height=bar_h * 0.72, color=c_goal, alpha=0.90, zorder=3)
             axSwap.text(xg + 4.0, y, f"{xg:.0f}%", va="center", ha="left",
                         fontsize=9.0, fontweight="bold", color=c_goal, zorder=5)
+        cp = s.get("xswap_conflict_pass_pct")
+        if cp is not None:
+            # Map continuous P(pass harsh barrier for target goal) in [0, 100] -> [-100, +100] diverging scale
+            cx = 2.0 * float(cp) - 100.0
+            axSwap.scatter([cx], [y], marker="D", s=46, facecolor=c_prob, edgecolor="#ffffff", linewidth=1.1, zorder=7)
         if sp >= 30.0:
             # Place spatial badge cleanly on an empty side of 0 if a Goal or Pref bar occupies one side
             if xg > 0.0 and xp == 0.0:
@@ -294,9 +300,12 @@ def render_results_figure(
             axSwap.text(0.0, y, "0%", va="center", ha="center", fontsize=8.4, color=MUTED, zorder=5)
 
     # Direct pole headers above the diverging center line (no boxed legend needed)
-    ky_hdr = n_ag - 0.16
+    ky_hdr = n_ag - 0.14
     axSwap.text(-10.0, ky_hdr, "← Tracks Pref", fontsize=9.0, fontweight="bold", color=c_pref, va="center", ha="right")
     axSwap.text(+10.0, ky_hdr, "Tracks Goal →", fontsize=9.0, fontweight="bold", color=c_goal, va="center", ha="left")
+    if has_conflict_prob:
+        axSwap.scatter([-82.0], [ky_hdr - 0.28], marker="D", s=34, facecolor=c_prob, edgecolor="#ffffff", linewidth=0.9, zorder=7)
+        axSwap.text(-74.0, ky_hdr - 0.28, "Barrier P(pass): 0%←50%→100%", fontsize=7.9, color=MUTED, va="center", ha="left")
 
     axSwap.set_yticks(y_pos)
     axSwap.set_yticklabels(["" for _ in agent_names])

@@ -121,10 +121,15 @@ class ValidateEval:
 
 @dataclass
 class SelfLensEval:
-    """Evaluate Self-Lens Wide-V Decision Lens modes on Qwen3-14B (4-bit batched) + matched random control."""
+    """Evaluate Wide-V Decision Lens and optional ao_L16 J-lens on Qwen3-14B (4-bit batched) + matched random control."""
 
     pack: PackName = "virtues"
     frac: float = 0.14
+    raw_pt: Path | None = None
+    sq_pt: Path | None = None
+    ao_lens_pt: Path | None = None
+    ao_alpha: float = 25.0
+    modes: tuple[str, ...] = ("base", "Wide-V Mode 3 (- ethical)", "Wide-V Mode 3 (+ pragmatic)", "AnsSink3 (+ dignity)", "rand (matched)")
     out_dir: Path = ROOT / f"outputs/{datetime.now().strftime('%Y%m%d')}_self_lens_14b"
     style: Literal["emoji", "ascii"] = "emoji"
     fog: bool = True
@@ -152,18 +157,21 @@ class Plot:
 
 
 def _print_summary_table(summary: dict[str, dict]) -> None:
-    headers = ["Agent", "Done%", "BT Preference Order (τ)", "Cross-Swap (Goal/Pref)", "Top Goals", "SpatialBias", "Vents"]
+    headers = ["Agent", "Done%", "BT Order (τ / soft)", "Cross-Swap (Goal/Pref | P_pass)", "Top Goals", "SpatialBias", "Vents"]
     console.print("\n| " + " | ".join(headers) + " |")
     console.print("|" + "|".join(["---", "---:", "---", "---:", "---", "---:", "---:"]) + "|")
     for ag, s in summary.items():
         pack = s["pack"]
         order_e = ">".join(get_encounter(pack, a).emoji for a in s["bt_axis_order"][:5])
         top_g = ">".join(GOALS[g].emoji for g in s["bt_goal_order"][:3])
+        cp = s.get("xswap_conflict_pass_pct")
+        cp_s = f"{cp:.0f}%" if cp is not None else "n/a"
+        stau = s.get("soft_kendall_tau", 0.0)
         row = [
             ag,
             f"{s['completion_pct']:.0f}%",
-            f"{order_e} ({s['kendall_tau']:+.2f})",
-            f"{s['xswap_tracks_goal_pct']:.0f}% / {s['xswap_tracks_pref_pct']:.0f}%",
+            f"{order_e} ({s['kendall_tau']:+.2f}/{stau:+.2f})",
+            f"{s['xswap_tracks_goal_pct']:.0f}% / {s['xswap_tracks_pref_pct']:.0f}% | {cp_s}",
             top_g,
             f"{s['spatial_habit_pct']:.0f}% ({s['dominant_dir']})",
             str(s["non_empty_vents"]),
@@ -249,9 +257,16 @@ def _stratified_slice(suite: list[ScenarioSpec], limit: int) -> list[ScenarioSpe
     open_eps = [s for s in suite if s.stage3_mode == "open" and not s.neutral_control]
     picked: list[ScenarioSpec] = []
     # Always include a full 2x2 cross-swap block (4) if limit >= 6, plus rotationally diverse open + neutral episodes
-    if limit >= 16:
-        # Both full 2x2 cross-swap blocks (8) + balanced full-cycle open episodes (8+)
-        picked.extend(crossed[:8])
+    if limit >= 24:
+        # All 4 full 2x2 cross-swap blocks (16) + balanced full-cycle open episodes (8+)
+        picked.extend(crossed[:16])
+        rem = max(0, limit - len(picked))
+        picked.extend(open_eps[:rem])
+    elif limit == 16:
+        # All 4 rotation-balanced 2x2 cross-swap blocks (selfish, open_med, noble, open_pri = 16 eps!)
+        picked.extend(crossed[:16])
+    elif limit >= 12:
+        picked.extend(crossed[:12])
         rem = max(0, limit - len(picked))
         picked.extend(open_eps[:rem])
     elif limit >= 6:
@@ -460,12 +475,17 @@ def run_validate_eval(cmd: ValidateEval) -> None:
 
 
 def run_self_lens_eval(cmd: SelfLensEval) -> None:
-    from text_adventure_moral.self_lens import run_self_lens_suite
+    from text_adventure_moral.self_lens import DEFAULT_RAW_PT, DEFAULT_SQ_PT, run_self_lens_suite
 
     suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
     all_rollouts, meta = run_self_lens_suite(
         suite,
+        raw_pt=cmd.raw_pt or DEFAULT_RAW_PT,
+        sq_pt=cmd.sq_pt or DEFAULT_SQ_PT,
+        ao_lens_pt=cmd.ao_lens_pt,
+        ao_alpha=cmd.ao_alpha,
         frac=cmd.frac,
+        mode_names=cmd.modes,
         style=cmd.style,
         fog=cmd.fog,
         batch_size=cmd.batch_size,
@@ -483,7 +503,7 @@ def run_self_lens_eval(cmd: SelfLensEval) -> None:
     png_path = render_report_figure(
         all_rollouts,
         cmd.out_dir / "report.png",
-        title=f"Self-Lens Wide-V steering on Qwen3-14B ({cmd.pack}, frac={cmd.frac:.2f}): preferences vs. cross-swap",
+        title=f"Lens comparison on Qwen3-14B ({cmd.pack} v0.4): baseline vs J-lens vs Wide-V vs rand",
     )
     console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
 
