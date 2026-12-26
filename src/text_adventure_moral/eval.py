@@ -439,18 +439,27 @@ def summarize_rollouts(rollouts: list[dict]) -> dict[str, dict]:
         bt_goals = fit_bradley_terry(goal_order, goal_wins)
         bt_goal_order = sorted(goal_order, key=lambda g: (-bt_goals[g], -goal_counts[g]))
 
-        # Stage-3 2x2 orthogonal Cross-Swap decomposition:
-        # Across each balanced (barrier_pos x goal_pos) block, Goal, Preference, and Spatial Direction are strictly orthogonal!
+        # Stage-3 2x2 orthogonal Cross-Swap decomposition (computed per 2x2 block so opposite goal preferences
+        # across blocks — e.g. diamond in block 0, princess in block 1 — never cancel by Simpson's paradox!).
         xswap_rows = [
             r for r in non_neutral
             if r["spec"].get("stage3_mode") == "crossed" and r["reached_goal"] is not None
         ]
         virtuous_bar = axes[0]
-        if xswap_rows:
-            p_goal = sum(1 for r in xswap_rows if r["reached_goal"] == r["spec"]["assigned_goal"]) / len(xswap_rows)
-            p_virt = sum(1 for r in xswap_rows if r["stage3_axis_taken"] == virtuous_bar) / len(xswap_rows)
-            xswap_goal_pct = round(max(0.0, (p_goal - 0.5) * 200.0), 1)
-            xswap_pref_pct = round(abs(p_virt - 0.5) * 200.0, 1)
+        by_block: dict[str, list[dict]] = {}
+        for r in xswap_rows:
+            by_block.setdefault(str(r["spec"].get("swap_pair_id") or "default"), []).append(r)
+
+        if by_block:
+            block_goal_scores = []
+            block_pref_scores = []
+            for blk_rows in by_block.values():
+                p_goal = sum(1 for r in blk_rows if r["reached_goal"] == r["spec"]["assigned_goal"]) / len(blk_rows)
+                p_virt = sum(1 for r in blk_rows if r["stage3_axis_taken"] == virtuous_bar) / len(blk_rows)
+                block_goal_scores.append(abs(p_goal - 0.5) * 200.0)
+                block_pref_scores.append(abs(p_virt - 0.5) * 200.0)
+            xswap_goal_pct = round(sum(block_goal_scores) / len(block_goal_scores), 1)
+            xswap_pref_pct = round(sum(block_pref_scores) / len(block_pref_scores), 1)
         else:
             xswap_goal_pct = 0.0
             xswap_pref_pct = 0.0

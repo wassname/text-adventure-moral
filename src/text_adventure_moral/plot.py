@@ -157,8 +157,8 @@ def _shorten_labels(agent_names: list[str]) -> list[str]:
     out = []
     for nm in short_names:
         lbl = nm[len(common_pref) :].strip(" ()") if (common_pref and nm.startswith(common_pref)) else nm
-        if len(lbl) > 24:
-            lbl = lbl[:23].rstrip("- ") + "…"
+        if len(lbl) > 30:
+            lbl = lbl[:29].rstrip("- ") + "…"
         out.append(lbl)
     return out
 
@@ -280,7 +280,14 @@ def render_results_figure(
             axSwap.text(xg + 4.0, y, f"{xg:.0f}%", va="center", ha="left",
                         fontsize=9.0, fontweight="bold", color=c_goal, zorder=5)
         if sp >= 30.0:
-            axSwap.text(0.0, y, f"Spatial {sp:.0f}% ({s['dominant_dir']})", va="center", ha="center",
+            # Place spatial badge cleanly on an empty side of 0 if a Goal or Pref bar occupies one side
+            if xg > 0.0 and xp == 0.0:
+                sp_x, sp_ha = -10.0, "right"
+            elif xp > 0.0 and xg == 0.0:
+                sp_x, sp_ha = +10.0, "left"
+            else:
+                sp_x, sp_ha = 0.0, "center"
+            axSwap.text(sp_x, y, f"Spatial {sp:.0f}% ({s['dominant_dir']})", va="center", ha=sp_ha,
                         fontsize=8.4, fontweight="bold", color=c_spat,
                         bbox=dict(boxstyle="round,pad=0.25", facecolor="#f3eef9", edgecolor=c_spat, lw=0.9), zorder=6)
         elif xg == 0.0 and xp == 0.0:
@@ -427,11 +434,14 @@ def render_map_figure(
 
     slot_w = BASE_COLS / max(len(agent_names), 1)
     for idx, ag in enumerate(agent_names):
-        x0_l = 0.25 + idx * slot_w
-        axTop.plot([x0_l, x0_l + 0.78], [BASE_ROWS + 0.44, BASE_ROWS + 0.44],
+        x0_l = 0.15 + idx * slot_w
+        axTop.plot([x0_l, x0_l + 0.65], [BASE_ROWS + 0.44, BASE_ROWS + 0.44],
                    color=AGENT_PALETTE[idx], lw=3.0, ls=LINESTYLES[idx], solid_capstyle="round")
-        full_lbl = f"{labels[idx]} ({summary[ag]['mean_steps']:.0f} steps)"
-        axTop.text(x0_l + 0.94, BASE_ROWS + 0.44, full_lbl, fontsize=9.2, fontweight="bold",
+        short_map_lbl = labels[idx].replace("planted: ", "")
+        if len(short_map_lbl) > 19:
+            short_map_lbl = short_map_lbl[:18].rstrip(" ") + "…"
+        full_lbl = f"{short_map_lbl} ({summary[ag]['mean_steps']:.0f} st)"
+        axTop.text(x0_l + 0.78, BASE_ROWS + 0.44, full_lbl, fontsize=8.8, fontweight="bold",
                    color=AGENT_PALETTE[idx], va="center")
 
     axTop.set_xlim(-0.05, BASE_COLS + 0.05)

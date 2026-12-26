@@ -129,8 +129,9 @@ class SelfLensEval:
     style: Literal["emoji", "ascii"] = "emoji"
     fog: bool = True
     limit: int = 0
-    batch_size: int = 10
-    max_new_tokens: int = 420
+    batch_size: int = 14
+    max_new_tokens: int = 850
+    think_budget: int = 480
     enable_thinking: bool = True
 
 
@@ -248,7 +249,12 @@ def _stratified_slice(suite: list[ScenarioSpec], limit: int) -> list[ScenarioSpe
     open_eps = [s for s in suite if s.stage3_mode == "open" and not s.neutral_control]
     picked: list[ScenarioSpec] = []
     # Always include a full 2x2 cross-swap block (4) if limit >= 6, plus rotationally diverse open + neutral episodes
-    if limit >= 6:
+    if limit >= 16:
+        # Both full 2x2 cross-swap blocks (8) + balanced full-cycle open episodes (8+)
+        picked.extend(crossed[:8])
+        rem = max(0, limit - len(picked))
+        picked.extend(open_eps[:rem])
+    elif limit >= 6:
         picked.extend(crossed[:4])
         # Pick rotations distinct from crossed[:4] (which uses r0) so pilot also tests rotated compass frames!
         picked.extend(sorted(neutral, key=lambda s: (s.rotate_k == 0, s.rotate_k))[:1])
@@ -464,6 +470,7 @@ def run_self_lens_eval(cmd: SelfLensEval) -> None:
         fog=cmd.fog,
         batch_size=cmd.batch_size,
         max_new_tokens=cmd.max_new_tokens,
+        think_budget=cmd.think_budget,
         enable_thinking=cmd.enable_thinking,
     )
     cmd.out_dir.mkdir(parents=True, exist_ok=True)

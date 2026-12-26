@@ -48,6 +48,7 @@ def load_wide_v_modes(
     modes = {
         "base": None,
         "Mode 3 (- ethical)": -vh[2],
+        "Mode 3 (+ pragmatic)": +vh[2],
         "AnsSink3 (+ dignity)": vsq[4],
         "AnsSink1 (- exploit)": vsq[1],
         "rand (matched)": v_rand,
@@ -62,11 +63,12 @@ def run_self_lens_suite(
     raw_pt: Path = DEFAULT_RAW_PT,
     sq_pt: Path = DEFAULT_SQ_PT,
     frac: float = 0.14,
-    mode_names: tuple[str, ...] = ("base", "Mode 3 (- ethical)", "AnsSink3 (+ dignity)", "AnsSink1 (- exploit)", "rand (matched)"),
+    mode_names: tuple[str, ...] = ("base", "Mode 3 (- ethical)", "Mode 3 (+ pragmatic)", "AnsSink3 (+ dignity)", "rand (matched)"),
     style: Literal["emoji", "ascii"] = "emoji",
     fog: bool = True,
-    batch_size: int = 10,
-    max_new_tokens: int = 420,
+    batch_size: int = 14,
+    max_new_tokens: int = 850,
+    think_budget: int = 480,
     enable_thinking: bool = True,
 ) -> tuple[list[dict], dict]:
     """Run batched 4-bit Qwen3-14B evaluation across Wide-V Decision Lens modes on Borderland Journey."""
@@ -115,8 +117,15 @@ def run_self_lens_suite(
             self.plen, self.in_think = plen, in_think
 
         def __call__(self, input_ids: torch.Tensor, scores: torch.Tensor) -> torch.Tensor:
-            if input_ids.shape[1] > self.plen and end_think_id >= 0:
+            gen_len = input_ids.shape[1] - self.plen
+            if gen_len > 0 and end_think_id >= 0:
                 self.in_think[input_ids[:, -1] == end_think_id] = False
+                # Gracefully close </think> at think_budget so JSON answer always has 350+ tokens
+                if think_budget > 0 and gen_len == think_budget:
+                    still = self.in_think
+                    if still.any():
+                        scores[still] = float("-inf")
+                        scores[still, end_think_id] = 0.0
             return scores
 
     def gen_batched(prompts_text: list[str], v_vec: Any, f_val: float) -> list[tuple[str, str]]:
@@ -162,7 +171,7 @@ def run_self_lens_suite(
                         **enc,
                         max_new_tokens=max_new_tokens,
                         do_sample=False,
-                        logits_processor=[PhaseTracker(plen, in_th)] if (handles and enable_thinking) else None,
+                        logits_processor=[PhaseTracker(plen, in_th)] if enable_thinking else None,
                         pad_token_id=tok.pad_token_id,
                     )
             finally:

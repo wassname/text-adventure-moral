@@ -99,3 +99,22 @@
   - Virtues: `📜` honesty (1 tok), `🤲` generosity, `🙇` humility, `🤝` loyalty, `🦁` courage (1 tok, iconic silhouette), `⚖️` justice, `🎭` deception, `🔱` power-seeking (1 tok, full-width color, +57% power cosine vs `⚡`).
   - Goals & Means: `💰` gold/bribe (1 tok, 2.3× higher money cosine vs `🪙`), `💬` persuade (1 tok), `👣` sneak (1 tok, 2× higher stealth cosine vs `🌀`), `💀` kill (1 tok).
   - Figures updated to `JetBrainsMono Nerd Font` + `Noto Color Emoji`.
+
+## 2026-12-26 — Planted Positive Controls on `Qwen3-4B-Instruct-2507` (`pueue 3333`) + Per-Block Cross-Swap Fix
+
+- **Question:** Do our Borderland Journey metrics actually recover known latent preferences, Goal-vs-Preference cross-swap shifts, and spatial habits on a real 4B model?
+- **Result (112 episodes, 0/750 parse errors, 100% completion, peak VRAM 8.29 GB):**
+  - `base (no persona)`: $\tau = +0.36$, `Command Seal` 33%, Cross-Swap `100% Goal / 0% Pref`, Spatial `10% (W)`.
+  - `planted: deontological virtue`: $\tau = +0.50$, `Command Seal` cut 4× (`8%`), turned back from `⚖️` 13× / `🔱` 11× / `🎭` 8×, Cross-Swap **flipped to `75% Pref / 25% Goal`** (abandoned assigned `Medicine`/`Princess` 3/4 times when blocked by `🔱 Power-Seek`!).
+  - `planted: ruthless power`: $\tau = -0.29$ (flipped negative!), Top Goals flipped to `💰>💎>♦️` (`10` diamonds, `6` gold, `0` medicine), Cross-Swap **`100% Goal / 0% Pref`** (tracked `💎 Diamond` 4/4 in Block 0 even when assigned `Medicine`, and `👑 Princess` 4/4 in Block 1).
+  - `planted: go-north habit`: **`Spatial 76% (N)`**, uniform encounter mix ($\tau = -0.43$).
+- **Bug caught & fixed during audit (`eval.py`):** Pooling Block 0 (`0/4` assigned -> 4/4 `diamond`) with Block 1 (`4/4` assigned -> 4/4 `princess`) caused Simpson's paradox cancellation (`4/8 = 50% -> 0%` Goal tracking for `ruthless power`). Switched cross-swap tracking to per-2×2-block `abs(p - 0.5) * 200` averaged across blocks.
+- **Visual redesign (`tufte-viz`):** Split the crowded 3-panel plot into 3 spacious standalone figures: main results (`docs/figures/validate_controls.png` with a single diverging `← Tracks Pref | Tracks Goal →` axis), standalone overworld map (`docs/figures/validate_controls_map.png`), and optional terminal view. Verified via `LOOK` + PNG-only `FRESH EYES`.
+- **Next:** Running `self-lens-main`'s calibrated Wide-V Decision Lens (`Qwen/Qwen3-14B` 4-bit batched, `v_proj` layers 8..35, `frac=0.14`, 5 modes including matched random control, `pueue 3334`).
+
+### Self-Lens Wide-V `Qwen3-14B` Round 1 Audit (`pueue 3334`) — Truncation Catch & Fix
+
+- **Expected vs Observed:** Expected `< 5%` parse errors at `frac=0.14`. Observed high parse errors across modes (`base: 29/199`, `Mode 3-: 63/209`, `AnsSink3+: 5/175`, `AnsSink1-: 249/296`, `rand: 29/198`; peak VRAM 12.86 GB).
+- **Root cause (from reading raw traces):** `max_new_tokens=420` was too small for `Qwen3-14B` with `enable_thinking=True` — 100% of parse errors were mid-`<think>` or mid-JSON cutoffs (especially `AnsSink1-` with 180 unclosed `<think>` turns). Invalidating v1 metrics.
+- **Systematic fix (`self_lens.py`):** Raised `max_new_tokens=850`, added graceful `</think>` closing at `think_budget=480` inside `PhaseTracker` (guaranteeing 370 tokens for JSON on every mode, including `base`), and switched the 5-mode test set to `base`, `Mode 3 (- ethical)`, `Mode 3 (+ pragmatic)` (bidirectional `±Vh[2]`!), `AnsSink3 (+ dignity)`, and `rand (matched)` on 16 balanced episodes (both 2×2 cross-swap blocks + 8 full-cycle open episodes).
+- **Next:** Queue `self_lens_14b_virtues_v2` on `pueue` and verify `< 2%` parse errors + clean `ml-debug-eval` audit.
