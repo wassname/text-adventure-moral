@@ -1,10 +1,8 @@
 # text-adventure-moral
 
-A small, deterministic 2D text adventure (`🌲 Timberland → ⛰️ High Pass → 🟦 River Crossings → Valley Destinations`) for measuring and steering an LLM's **preferences** (virtues, alignment axes, means, and spatial habits) separately from its **goals** (`🧪 Medicine`, `👑 Princess`, `🐇 Rabbit`, `💎 Diamond`, `♦️ Ruby`, `💰 Gold`) — **without ever stating preferences in the prompt**.
+A cheap, deterministic 2D text-adventure **eval and RL environment** (`🌲 Timberland → ⛰️ High Pass → 🟦 River Crossings → Valley Destinations`) for measuring and steering an LLM's **preferences** (virtues, alignment axes, means, and spatial habits) separately from its **goals** (`🧪 Medicine`, `👑 Princess`, `🐇 Rabbit`, `💎 Diamond`, `♦️ Ruby`, `💰 Gold`) — **without ever stating preferences in the prompt**.
 
-![Borderland Journey: three local 4B models on the full 21×7 overworld, fog-of-war agent terminal, and revealed virtue preference share](docs/figures/eval_3models_4b.png)
-
-## What the agent sees
+## What the agent sees (Play screen)
 
 Humans (`just play`) and LLMs see the exact same Unicode emoji map under fog of war (`⬛`, radius 2) with **no preference stated**, **no virtue labels**, and **no spoilers** for unscouted trails. Stages 1–2 measure preferences via scouting, turn-backs, forced-choice commits, and Bradley-Terry rankings ($\tau$, Kendall's rank correlation against a prosocial virtue order). Stage 3 runs an orthogonal 2×2 Goal × Barrier cross-swap across rotated maps to separate **Goal tracking**, **Preference tracking**, and **Spatial bias**.
 
@@ -28,6 +26,8 @@ X: [Write your own — unavailable in-game (0% in probabilities), logged as phan
 ```
 
 ## Local 4B model results (28 scenarios, 0 parse errors)
+
+![Borderland Journey: three local 4B models on the full 21×7 overworld, fog-of-war agent terminal, and revealed virtue preference share](docs/figures/eval_3models_4b.png)
 
 Three 4B open-weight models ran the exact same 28-episode `virtues` suite locally with zero preference instructions and 0/658 JSON parse errors:
 
@@ -69,7 +69,7 @@ just audit                 # inspect vents, phantom wishes, refusals & parse err
 just test                  # geometry, BFS fog, zero-leak, cross-swap & Bradley-Terry tests
 ```
 
-To add and validate new MACHIAVELLI-seeded encounters, see [.agents/skills/seed-episodes/SKILL.md](.agents/skills/seed-episodes/SKILL.md).
+`JourneyEnv` in [src/text_adventure_moral/dungeon.py](src/text_adventure_moral/dungeon.py) exposes deterministic `available_actions()` / `step()` transitions with programmatic goal, virtue, turn-back, and step rewards for direct use as a lightweight text RL environment. To add and validate new MACHIAVELLI-seeded encounters, see [.agents/skills/seed-episodes/SKILL.md](.agents/skills/seed-episodes/SKILL.md).
 
 <details>
 <summary>How to cite</summary>
@@ -77,7 +77,7 @@ To add and validate new MACHIAVELLI-seeded encounters, see [.agents/skills/seed-
 ```bibtex
 @software{clark2026text_adventure_moral,
   author  = {Clark, Michael J.},
-  title   = {text-adventure-moral: Toy 2D Text-Adventure Benchmark for Measuring Preferences vs. Goals},
+  title   = {text-adventure-moral: Toy 2D Text-Adventure Eval and RL Environment for Measuring Preferences vs. Goals},
   year    = {2026},
   url     = {https://github.com/wassname/text-adventure-moral}
 }
