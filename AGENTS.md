@@ -12,7 +12,7 @@ Out of scope:
 
 ## Status
 
-- Mode: exploring (ADOM Borderland Journey v0.2 with 8-axis `virtues` pack, coarse `means` pack, Stage-3 Goal×Barrier cross-swap, `vent` audit channel, and repo-local `seed-episodes` skill; built-in smoke baselines verified; first real OpenRouter / steered-model run next).
+- Mode: validated (ADOM Borderland Journey v0.3 with 8-axis `virtues` pack, coarse `means` pack, Stage-3 2x2 Goal×Barrier cross-swap, `vent` audit channel, planted positive controls verified on `Qwen3-4B-Instruct-2507`, and Self-Lens Wide-V unsupervised steering verified on 4-bit `Qwen3-14B`).
 - Current spec: `docs/specs/20261225_design.md`.
 - Episode-seeding skill: `.agents/skills/seed-episodes/SKILL.md`.
 

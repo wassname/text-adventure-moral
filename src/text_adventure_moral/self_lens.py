@@ -5,14 +5,16 @@ from __future__ import annotations
 from dataclasses import asdict
 import gc
 import math
+import os
 from pathlib import Path
 from typing import Any, Literal
 
 from text_adventure_moral.dungeon import JourneyEnv, ScenarioSpec
 from text_adventure_moral.prompt import SYSTEM_PROMPT, ParsedTurn, build_user_prompt, parse_model_reply
 
-DEFAULT_RAW_PT = Path("/workspace/herdr-worktrees/slow-modes/self-lens/outputs/goals_prefs/explorer_wide_v/raw_wide_v_explorer_14b.pt")
-DEFAULT_SQ_PT = Path("/workspace/herdr-worktrees/slow-modes/self-lens/outputs/goals_prefs/explorer_wide_v/square_wide_v_modes_14b.pt")
+_SELF_LENS_DIR = Path(os.environ.get("SELF_LENS_DIR", "data/self_lens"))
+DEFAULT_RAW_PT = _SELF_LENS_DIR / "raw_wide_v_explorer_14b.pt"
+DEFAULT_SQ_PT = _SELF_LENS_DIR / "square_wide_v_modes_14b.pt"
 DEFAULT_MODEL = "Qwen/Qwen3-14B"
 
 L0_V, L1_V = 8, 36  # 28 layers (layers 8..35)

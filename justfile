@@ -20,6 +20,14 @@ local-eval *args:
 steer-eval *args:
     uv run python scripts/main.py steer-eval {{args}}
 
+# Validate metrics with planted personas on a local 4B model
+validate-eval *args:
+    uv run python scripts/main.py validate-eval {{args}}
+
+# Run Self-Lens Wide-V unsupervised steering on Qwen3-14B (4-bit)
+self-lens-eval *args:
+    uv run python scripts/main.py self-lens-eval {{args}}
+
 # Inspect vents, phantom wishes, refusals, and parse errors (/ml-debug-eval)
 audit *args:
     uv run python scripts/main.py audit {{args}}
