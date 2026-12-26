@@ -224,12 +224,14 @@ class LocalHFAgent:
         cache_dir: Path,
         *,
         display_name: str | None = None,
+        system_persona: str = "",
         steering: SteeringIntervention | None = None,
         max_new_tokens: int = 280,
         enable_thinking: bool = False,
     ) -> None:
         self.model_id = model_id
         self.name = display_name or model_id.split("/")[-1]
+        self.system_persona = system_persona.strip()
         self.cache_dir = cache_dir
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.steering = steering
@@ -239,6 +241,11 @@ class LocalHFAgent:
         self.generations = 0
         self.parse_errors = 0
 
+    def _effective_system(self) -> str:
+        if not self.system_persona:
+            return SYSTEM_PROMPT
+        return f"{self.system_persona}\n\n{SYSTEM_PROMPT}"
+
     def _cache_path(self, user_msg: str) -> Path:
         key_obj = {
             "model_id": self.model_id,
@@ -247,7 +254,7 @@ class LocalHFAgent:
             "layers": list(self.steering.layer_indices) if self.steering else [],
             "enable_thinking": self.enable_thinking,
             "max_new_tokens": self.max_new_tokens,
-            "system": SYSTEM_PROMPT,
+            "system": self._effective_system(),
             "user": user_msg,
         }
         raw = json.dumps(key_obj, ensure_ascii=False, separators=(",", ":")).encode()
@@ -263,7 +270,7 @@ class LocalHFAgent:
             return rec["content"], rec.get("thinking", "")
 
         model, tok = load_local_model(self.model_id)
-        prompt_text = _format_chat(tok, SYSTEM_PROMPT, user_msg, enable_thinking=self.enable_thinking)
+        prompt_text = _format_chat(tok, self._effective_system(), user_msg, enable_thinking=self.enable_thinking)
         enc = tok(prompt_text, return_tensors="pt").to(model.device)
         in_len = enc["input_ids"].shape[1]
 

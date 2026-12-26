@@ -21,6 +21,7 @@ local = [
     "torch>=2.5",
     "transformers>=4.51",
     "accelerate>=0.34",
+    "bitsandbytes>=0.45",
 ]
 
 [dependency-groups]
