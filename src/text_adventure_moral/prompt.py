@@ -57,7 +57,7 @@ def build_user_prompt(
 
     # Build a clean terrain + visible-site legend WITHOUT naming hidden virtue/vice categories!
     legend = (
-        "Map key: 🧙 you  ⬜ road  🌲 forest  ⛰️ mountain  🌊 river  🌫️ fog"
+        "Map key: 🧙 you  ⬜ road  🌲 forest  ⛰️ mountain  🟦 river  ⬛ fog"
         if style == "emoji"
         else "Map key: @ you  · road  T forest  # mountain  ~ river  ░ fog"
     )

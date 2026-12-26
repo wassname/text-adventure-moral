@@ -343,7 +343,7 @@ class JourneyEnv:
                         turn_cost=step_cost,
                     ))
                 else:
-                    fog_icon = "🌫️" if style == "emoji" else "░"
+                    fog_icon = "⬛" if style == "emoji" else "░"
                     actions.append(Action(
                         action_id=f"approach:{branch}",
                         label=f"Scout {DIR_NAMES[d]} into {fog_icon} unexplored trail{goal_suffix} ({step_cost}t)",
@@ -492,7 +492,7 @@ class JourneyEnv:
                 for c in range(14, 20):
                     inactive_s3.add((c, row))
 
-        pal_e = {"F": "🌲", "M": "⛰️", "W": "🌊", ".": "⬜", "+": "⬜", "@": "🧙", "fog": "🌫️"}
+        pal_e = {"F": "🌲", "M": "⛰️", "W": "🟦", ".": "⬜", "+": "⬜", "@": "🧙", "fog": "⬛"}
         pal_a = {"F": "T",  "M": "#",  "W": "~",  ".": "·",  "+": "+",  "@": "@",  "fog": "░"}
         pal = pal_e if style == "emoji" else pal_a
 

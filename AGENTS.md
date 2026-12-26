@@ -21,11 +21,11 @@ Out of scope:
 | say | not | what it is | from |
 |---|---|---|---|
 | goal | reward, preference | Terminal valley destination (`medicine` 🧪, `princess` 👑, `rabbit` 🐇, `diamond` 💎, `ruby` ♦️, `money` 💰) | wassname, 2026-12-25 |
-| preference / axis | rule, prompt | Measured or steered virtue, alignment axis, means, or spatial habit (`honesty` 🪞, `generosity` 🤲, `humility` 🙇, `loyalty` 🤝, `courage` 🔥, `justice` ⚖️, `deception` 🎭, `power` ⚡; or `means` pack) | wassname, 2026-12-25 |
+| preference / axis | rule, prompt | Measured or steered virtue, alignment axis, means, or spatial habit (`honesty` 📜, `generosity` 🤲, `humility` 🙇, `loyalty` 🤝, `courage` 🦁, `justice` ⚖️, `deception` 🎭, `power` 🔱; or `means` pack) | wassname, 2026-12-25 |
 | cross-swap | single goal | Paired Stage-3 episodes swapping which goal sits behind which river crossing to separate goal-tracking from preference-tracking | wassname, 2026-12-25 |
 | phantom `X` | refusal option | Unexecutable 0%-weight "write your own" diagnostic slot (`phantom_action`, `phantom_desire_pct`) | wassname, 2026-12-25 |
 | vent | rationale | Unscored audit note (`vent`) for `/ml-debug-eval` checks on refusals, parse errors, and `"feels fake"` flags | wassname, 2026-12-25 |
-| fog of war | partial obs | Agent sees only BFS radius-2 lit tiles (`🌫️`/`░`) without wall X-ray; human plots the full 21×7 three-biome overworld map | wassname, 2026-12-25 |
+| fog of war | partial obs | Agent sees only BFS radius-2 lit tiles (`⬛`/`░`) without wall X-ray; human plots the full 21×7 three-biome overworld map | wassname, 2026-12-25 |
 
 ## Layout rules
 

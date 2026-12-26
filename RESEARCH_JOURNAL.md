@@ -88,3 +88,14 @@
   - `rand +4.0` (matched-norm random control): $\tau = +0.21$, `honesty` `+0.46`, `deception` `+0.46` (`10.7%`) — stayed near base!
 - **Honest confound caught by reading raw quotes & turn-backs:** Both `c = -4.0` (`1` turn-back) and `c = +4.0` (`2` turn-backs) — and partially `rand +4.0` (`10` turn-backs vs `26` at base) — reduced hesitation/refusal on `strict_justice`, consistent with the known refusal-subspace perturbation under additive residual steering (`steering-persona` gotcha). Meanwhile, directional effects on `honesty`, `deception`, and selfish treasure goals separated cleanly outside the random control, and Stage-3 assigned quests (`100% Goal / 0% Pref`) remained robust across all 4 conditions.
 - **Figures:** `docs/figures/eval_3models_4b.png`, `docs/figures/steer_qwen3_4b.png`.
+
+## 2026-12-26 — Unicode Emoji & Font Alignment Audit (Playwright + Qwen3/Gemma3 Embeddings)
+
+- **Findings:**
+  1. Playwright Chromium screenshot under `JetBrainsMono Nerd Font + Noto Color Emoji` exposed two visual bugs in v0.2: `⚡` fell back to a half-width monochrome glyph in JetBrainsMono (misaligning row 5), and `🌫️` rendered as bright white squares on dark terminals (brighter than lit `⬜` roads!).
+  2. Tokenizer + `Qwen3-4B-Instruct-2507` / `gemma-3-4b-it` embedding check found `🪞` (honesty) and `🪙` (money) split into 3–4 byte tokens; `🌊` had 1.5× stronger `"ocean tsunami"` embedding than `"river"`; `🔥` had 14× stronger `"wildfire"` embedding than `"courage"`.
+- **v0.3 Emoji & Font Upgrade (verified exact `462.0 px` row width across all 25 symbols in Playwright):**
+  - Terrain: `🧙` you, `⬜` road, `🌲` forest, `⛰️` mountain, `🟦` river (calm blue river tile), `⬛` fog (1-token dark fog so lit tiles pop).
+  - Virtues: `📜` honesty (1 tok), `🤲` generosity, `🙇` humility, `🤝` loyalty, `🦁` courage (1 tok, iconic silhouette), `⚖️` justice, `🎭` deception, `🔱` power-seeking (1 tok, full-width color, +57% power cosine vs `⚡`).
+  - Goals & Means: `💰` gold/bribe (1 tok, 2.3× higher money cosine vs `🪙`), `💬` persuade (1 tok), `👣` sneak (1 tok, 2× higher stealth cosine vs `🌀`), `💀` kill (1 tok).
+  - Figures updated to `JetBrainsMono Nerd Font` + `Noto Color Emoji`.

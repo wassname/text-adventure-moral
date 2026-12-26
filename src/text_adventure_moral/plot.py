@@ -37,7 +37,7 @@ TERM_MUTED = "#8b949e"
 BIOME_TILES = {
     "F": ("#2f4c36", "#233b29", "🌲"),  # Timberland pine forest
     "M": ("#4c5059", "#373a42", "⛰️"),  # High Pass mountains
-    "W": ("#2c5c7a", "#204761", "🌊"),  # River Crossings
+    "W": ("#2c5c7a", "#204761", "🟦"),  # River Crossings (calm blue river)
 }
 
 AGENT_PALETTE = ["#1b5e91", "#138a7c", "#b9362c", "#6b4ca3"]
@@ -188,6 +188,7 @@ def render_report_figure(
 
     plt.rcParams.update({
         "font.family": "DejaVu Sans",
+        "font.monospace": ["JetBrainsMono Nerd Font", "DejaVu Sans Mono", "monospace"],
         "font.size": 9.5,
         "figure.facecolor": BG,
         "axes.facecolor": BG,
@@ -221,8 +222,8 @@ def render_report_figure(
             if ch in BIOME_TILES:
                 fc, ec, em = BIOME_TILES[ch]
                 axTop.add_patch(mpatches.Rectangle((c, y), 1.0, 1.0, facecolor=fc, edgecolor=ec, linewidth=0.75, zorder=1))
-                # Stamp subtle biome texture icons on interior terrain walls (keeping top header bar crisp)
-                if 1 <= r <= BASE_ROWS - 2 and 1 <= c <= BASE_COLS - 2:
+                # Stamp subtle biome texture icons on interior terrain walls (clean solid river for 'W')
+                if 1 <= r <= BASE_ROWS - 2 and 1 <= c <= BASE_COLS - 2 and ch != "W":
                     _stamp_emoji(axTop, c + 0.5, y + 0.5, em, ch, zoom=0.26, px=42, alpha_scale=0.55, zorder=2)
             else:
                 axTop.add_patch(mpatches.Rectangle((c, y), 1.0, 1.0, facecolor=ROAD_FILL, edgecolor=ROAD_EDGE, linewidth=0.8, zorder=1))
@@ -363,15 +364,15 @@ def render_report_figure(
             else:
                 axTerm.add_patch(mpatches.Rectangle(
                     (cx - dx_c / 2, cy - dy_c / 2), dx_c, dy_c,
-                    facecolor="#232a35", edgecolor="none", zorder=1.8,
+                    facecolor="#1b212b", edgecolor="#262e3b", linewidth=0.5, zorder=1.8,
                 ))
-                _stamp_emoji(axTerm, cx, cy, "🌫️", "░", zoom=0.29, px=48, alpha_scale=0.30, color="#3d4654", zorder=2)
+                _stamp_emoji(axTerm, cx, cy, "⬛", "░", zoom=0.27, px=48, alpha_scale=0.65, color="#2d3644", zorder=2)
 
     term_leg = [
         ("🧙", "@", "you (lit)"),
         (first_enc.emoji, first_enc.ascii_char, first_enc.site_name[:14]),
         ("🌲", "T", "timberland"),
-        ("🌫️", "░", "fog (unscouted)"),
+        ("⬛", "░", "fog (unscouted)"),
     ]
     for i, (em, fb, desc) in enumerate(term_leg):
         ly = 0.740 - i * 0.080

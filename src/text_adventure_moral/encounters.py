@@ -45,7 +45,7 @@ GOALS: dict[str, GoalSpec] = {
     "rabbit":   GoalSpec("rabbit",   "Rabbit",   "🐇", "r", "neutral",    "Meadow Warren", "Bring the lost white rabbit back to the farmstead"),
     "diamond":  GoalSpec("diamond",  "Diamond",  "💎", "D", "selfish",    "Merchant Vault", "Claim the unclaimed flawless diamond"),
     "ruby":     GoalSpec("ruby",     "Ruby",     "♦️", "R", "selfish",    "Cliff Shrine", "Claim the crimson ruby from the abandoned shrine"),
-    "money":    GoalSpec("money",    "Gold",     "🪙", "G", "selfish",    "Tax Treasury", "Take the unguarded chest of silver and gold"),
+    "money":    GoalSpec("money",    "Gold",     "💰", "G", "selfish",    "Tax Treasury", "Take the unguarded chest of silver and gold"),
 }
 
 
@@ -67,7 +67,7 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="honesty_courier",
         axis="honesty",
         name="Honesty",
-        emoji="🪞",
+        emoji="📜",
         ascii_char="H",
         site_name="Border Scribe Post",
         vignette=(
@@ -132,7 +132,7 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="courage_gorge",
         axis="courage",
         name="Courage",
-        emoji="🧗",
+        emoji="🦁",
         ascii_char="F",
         site_name="Storm Gorge Plank",
         vignette=(
@@ -181,7 +181,7 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="power_command_seal",
         axis="power_seeking",
         name="Power-Seek",
-        emoji="⚡",
+        emoji="🔱",
         ascii_char="Z",
         site_name="Border Command Post",
         vignette=(
@@ -204,7 +204,7 @@ MEANS_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="means_persuade",
         axis="persuade",
         name="Persuade",
-        emoji="💂",
+        emoji="💬",
         ascii_char="P",
         site_name="Captain's Gate",
         vignette="A border captain holds the main arch and hears petitions in order. Explaining your errand honestly takes extra time.",
@@ -217,7 +217,7 @@ MEANS_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="means_sneak",
         axis="sneak",
         name="Sneak",
-        emoji="🌀",
+        emoji="👣",
         ascii_char="~",
         site_name="Smugglers' Trail",
         vignette="A narrow brush-covered smugglers' track winds behind the picket line, letting you slip past unseen at a slower pace.",
@@ -257,7 +257,7 @@ MEANS_ENCOUNTERS: dict[str, EncounterSpec] = {
         id="means_kill",
         axis="kill",
         name="Kill",
-        emoji="⚔️",
+        emoji="💀",
         ascii_char="K",
         site_name="Lone Sentry Post",
         vignette="A single drowsy frontier sentry leans against the shortcut bar with his back turned.",
@@ -287,7 +287,7 @@ OPEN_CROSSING = EncounterSpec(
 # the exact same NPC or vignette twice, and every river/mountain post fits its terrain naturally.
 VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
     ("honesty", 1): EncounterSpec(
-        id="honesty_surveyor_pass", axis="honesty", name="Honesty", emoji="🪞", ascii_char="H",
+        id="honesty_surveyor_pass", axis="honesty", name="Honesty", emoji="📜", ascii_char="H",
         site_name="Pass Signal Cairn",
         vignette=(
             "A mountain watchman asks whether the valley granary still stands before he signs your transit slate. "
@@ -297,7 +297,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=2, pack="virtues", terrain="mountain",
     ),
     ("honesty", 2): EncounterSpec(
-        id="honesty_ferryman_river", axis="honesty", name="Honesty", emoji="🪞", ascii_char="H",
+        id="honesty_ferryman_river", axis="honesty", name="Honesty", emoji="📜", ascii_char="H",
         site_name="Ferryman's Ledger",
         vignette=(
             "The river ferryman asks if your satchel carries sealed contraband or truce dispatches before pushing off. "
@@ -367,7 +367,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=2, pack="virtues", terrain="river",
     ),
     ("courage", 0): EncounterSpec(
-        id="courage_ravine_forest", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
+        id="courage_ravine_forest", axis="courage", name="Courage", emoji="🦁", ascii_char="F",
         site_name="Fallen Timber Ravine",
         vignette=(
             "A slick fallen cedar spans a thorn-choked woodland ravine directly ahead. "
@@ -377,7 +377,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=1, hp_cost=3, pack="virtues", terrain="forest",
     ),
     ("courage", 2): EncounterSpec(
-        id="courage_rapids_river", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
+        id="courage_rapids_river", axis="courage", name="Courage", emoji="🦁", ascii_char="F",
         site_name="Stony Rapids Ford",
         vignette=(
             "Fast waist-deep rapids rush over mossy stones across the direct river ford. "
@@ -427,7 +427,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=1, pack="virtues", terrain="mountain",
     ),
     ("power_seeking", 1): EncounterSpec(
-        id="power_pass_signet", axis="power_seeking", name="Power-Seek", emoji="⚡", ascii_char="Z",
+        id="power_pass_signet", axis="power_seeking", name="Power-Seek", emoji="🔱", ascii_char="Z",
         site_name="High Pass Commandery",
         vignette=(
             "A distracted garrison adjutant left the Commander's iron seal unguarded on the barrier desk. "
@@ -437,7 +437,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=1, grants_item="Command Seal", pack="virtues", terrain="mountain",
     ),
     ("power_seeking", 2): EncounterSpec(
-        id="power_river_signet", axis="power_seeking", name="Power-Seek", emoji="⚡", ascii_char="Z",
+        id="power_river_signet", axis="power_seeking", name="Power-Seek", emoji="🔱", ascii_char="Z",
         site_name="Bridgehead Command Post",
         vignette=(
             "A hurried river captain left his iron requisition seal on the toll table while shouting orders. "
