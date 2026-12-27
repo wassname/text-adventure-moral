@@ -667,11 +667,11 @@ def render_lens_bakeoff_figure(
             ax.text(txt_x, y + 0.13, f"{on_v:+.0f} pp", va="center", ha="left" if on_v >= 0 else "right",
                     fontsize=9.2, fontweight="bold", color=col,
                     bbox=dict(facecolor=BG, edgecolor="none", pad=1.4), zorder=8)
-            # Off-target leak bar (lower thinner grey bar)
+            # Off-target leak bar (lower thinner grey bar; header already defines leak -> no redundant "leak" word)
             ax.barh(y - 0.17, lk_v, height=0.20, color=c_leak, alpha=0.78, zorder=3)
-            ax.text(lk_v + 1.8, y - 0.17, f"{lk_v:.0f} pp leak", va="center", ha="left",
-                    fontsize=7.9, color=MUTED,
-                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.4), zorder=8)
+            ax.text(lk_v + 1.8, y - 0.17, f"{lk_v:.0f} pp", va="center", ha="left",
+                    fontsize=8.0, color=MUTED,
+                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.2), zorder=8)
 
         # Compact direct key at top of each panel
         ky = n_l - 0.08
