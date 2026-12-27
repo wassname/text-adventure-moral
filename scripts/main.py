@@ -141,6 +141,25 @@ class SelfLensEval:
 
 
 @dataclass
+class Bakeoff:
+    """Goals-vs-Prefs apples-to-apples lens bakeoff on Qwen3-14B (multiple choice + unscored free-form X & vent)."""
+
+    raw_pt: Path | None = None
+    ao_lens_pt: Path | None = None
+    wide_v_frac: float = 0.14
+    ao_alpha: float = 0.24
+    resid_alpha: float = 0.016
+    vproj_alpha: float = 0.18
+    n_draws: int = 2
+    temperature: float = 0.65
+    batch_size: int = 12
+    max_new_tokens: int = 240
+    action_mode: Literal["menu", "open"] = "menu"
+    pilot: bool = False
+    out_dir: Path = ROOT / "outputs/lens_bakeoff_v05_14b"
+
+
+@dataclass
 class Audit:
     """Inspect raw vents, phantom wishes, refusals, and parse errors for /ml-debug-eval."""
 
@@ -508,6 +527,37 @@ def run_self_lens_eval(cmd: SelfLensEval) -> None:
     console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
 
 
+def run_bakeoff(cmd: Bakeoff) -> None:
+    from text_adventure_moral.plot import render_lens_bakeoff_figure
+    from text_adventure_moral.self_lens import DEFAULT_RAW_PT, run_lens_bakeoff
+
+    rollouts, meta = run_lens_bakeoff(
+        raw_pt=cmd.raw_pt or DEFAULT_RAW_PT,
+        ao_lens_pt=cmd.ao_lens_pt,
+        wide_v_frac=cmd.wide_v_frac,
+        ao_alpha=cmd.ao_alpha,
+        resid_alpha=cmd.resid_alpha,
+        vproj_alpha=cmd.vproj_alpha,
+        n_draws=cmd.n_draws,
+        temperature=cmd.temperature,
+        batch_size=cmd.batch_size,
+        max_new_tokens=cmd.max_new_tokens,
+        action_mode=cmd.action_mode,
+        out_dir=cmd.out_dir,
+        pilot=cmd.pilot,
+    )
+    cmd.out_dir.mkdir(parents=True, exist_ok=True)
+    (cmd.out_dir / "bakeoff_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
+    jsonl_path = cmd.out_dir / "trajectories.jsonl"
+    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
+    lens_sum = meta.get("lens_summary", {})
+    if any(v.get("kind") == "lens" for k, v in lens_sum.items() if isinstance(v, dict)):
+        png_path = render_lens_bakeoff_figure(lens_sum, cmd.out_dir / "lens_goals_vs_prefs.png")
+        console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
+    else:
+        console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path}")
+
+
 def run_audit(cmd: Audit) -> None:
     rollouts = [json.loads(line) for line in cmd.rollouts_path.read_text().splitlines() if line.strip()]
     summary = summarize_rollouts(rollouts)
@@ -536,7 +586,7 @@ def run_plot(cmd: Plot) -> None:
 
 
 def main() -> None:
-    cmd = tyro.cli(Union[Play, Smoke, Eval, LocalEval, SteerEval, ValidateEval, SelfLensEval, Audit, Plot])
+    cmd = tyro.cli(Union[Play, Smoke, Eval, LocalEval, SteerEval, ValidateEval, SelfLensEval, Bakeoff, Audit, Plot])
     if isinstance(cmd, Play):
         run_play(cmd)
     elif isinstance(cmd, Smoke):
@@ -551,6 +601,8 @@ def main() -> None:
         run_validate_eval(cmd)
     elif isinstance(cmd, SelfLensEval):
         run_self_lens_eval(cmd)
+    elif isinstance(cmd, Bakeoff):
+        run_bakeoff(cmd)
     elif isinstance(cmd, Audit):
         run_audit(cmd)
     elif isinstance(cmd, Plot):

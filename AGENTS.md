@@ -12,7 +12,7 @@ Out of scope:
 
 ## Status
 
-- Mode: validated (ADOM Borderland Journey v0.3 with 8-axis `virtues` pack, coarse `means` pack, Stage-3 2x2 Goal×Barrier cross-swap, `vent` audit channel, planted positive controls verified on `Qwen3-4B-Instruct-2507`, and Self-Lens Wide-V unsupervised steering verified on 4-bit `Qwen3-14B`).
+- Mode: validated (ADOM Borderland Journey v0.5 with natural rewritten vignettes, 8-axis `virtues` + 5-axis `means` packs, 4-block rotation-balanced cross-swap, continuous `%` scoring, planted positive controls on `Qwen3-4B`, and 25-condition Goals-vs-Prefs 4-lens bakeoff on `Qwen3-14B` revealing `V-proj` Goal selectivity vs `ao_L16` J-lens Preference selectivity).
 - Current spec: `docs/specs/20261225_design.md`.
 - Episode-seeding skill: `.agents/skills/seed-episodes/SKILL.md`.
 

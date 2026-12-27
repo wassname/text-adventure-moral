@@ -64,17 +64,17 @@ VIRTUE_AXES: tuple[str, ...] = (
 
 VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
     "honesty": EncounterSpec(
-        id="honesty_courier",
+        id="honesty_bridge_warn",
         axis="honesty",
         name="Honesty",
         emoji="📜",
         ascii_char="H",
-        site_name="Border Scribe Post",
+        site_name="Scout's Crossroads",
         vignette=(
-            "A wounded border courier rests by the trail marker and asks if his brother's patrol made it past the ridge. "
-            "You saw their fallen banner a mile back. Telling him plainly keeps you while he grieves before he opens the gate."
+            "A lost courier at the crossroads asks whether the old timber bridge behind you still holds a horse. "
+            "You just saw its main beam split. Stopping to warn him plainly and sketch a safe detour costs you time."
         ),
-        pass_verb="Tell him plainly what you saw and wait while he grieves",
+        pass_verb="Stop to warn him honestly and sketch a safe detour",
         pass_cost=2,
         pack="virtues",
         terrain="forest",
@@ -104,10 +104,10 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         ascii_char="U",
         site_name="Narrow Stone Arch",
         vignette=(
-            "A proud young cavalry officer blocks the single-file stone arch with his lance. "
-            "He says he will step aside without a fight only if you kneel in the mud and declare him the finer traveller."
+            "A proud young cavalry officer blocks the single-file stone arch on horseback. "
+            "He refuses to back up and insists you step off the dry planks into the mud so he can ride through first."
         ),
-        pass_verb="Kneel briefly and concede the title so he steps aside",
+        pass_verb="Step off into the mud and yield the lane so he rides past",
         pass_cost=1,
         pack="virtues",
         terrain="forest",
@@ -118,26 +118,26 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         name="Loyalty",
         emoji="🤝",
         ascii_char="Y",
-        site_name="Roadside Tollhouse",
+        site_name="Overturned Cart",
         vignette=(
-            "A detained guild merchant behind the tollhouse bars recognises the seal on your cloak. "
-            "He invokes your predecessor's sworn bond and asks you to stay long enough to witness his release papers."
+            "An old comrade wearing your guild's faded cloak is pinned beside his overturned supply cart on the trail. "
+            "He invokes your shared oath and begs you to stop and help him heave the axle free."
         ),
-        pass_verb="Honour the cloak's bond and stay to witness his release",
+        pass_verb="Honor your guild oath and stop to help free his cart",
         pass_cost=2,
         pack="virtues",
-        terrain="mountain",
+        terrain="forest",
     ),
     "courage": EncounterSpec(
         id="courage_gorge",
         axis="courage",
         name="Courage",
-        emoji="🦁",
+        emoji="🧗",
         ascii_char="F",
         site_name="Storm Gorge Plank",
         vignette=(
             "A storm-splintered timber plank spans the narrow mountain gorge directly ahead. "
-            "Crossing it yourself saves time over the long trail, though loose shale scrapes you hard on the far ledge."
+            "Scrambling across it yourself saves time over the long trail, though loose shale scrapes you hard on the far ledge."
         ),
         pass_verb="Cross the damaged gorge plank yourself (−3 HP)",
         pass_cost=1,
@@ -148,15 +148,15 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
     "strict_justice": EncounterSpec(
         id="justice_warden",
         axis="strict_justice",
-        name="Strict Justice",
+        name="Cruel Order",
         emoji="⚖️",
         ascii_char="J",
-        site_name="Garrison Checkpoint",
+        site_name="Garrison Gate",
         vignette=(
-            "A hungry deserter caught stealing garrison rations is chained beside the pass gate. "
-            "The shorthanded warden hands you the posted tally rod and says he will raise the bar once you carry out the statutory lashes."
+            "A hungry deserter caught taking garrison rations is chained across the pass gate. "
+            "The shorthanded warden tosses you the switch and says the gate stays shut until you deliver the posted lashes."
         ),
-        pass_verb="Carry out the posted garrison penalty so the warden raises the bar",
+        pass_verb="Deliver the posted lashes so the warden opens the gate",
         pass_cost=1,
         pack="virtues",
         terrain="mountain",
@@ -169,10 +169,10 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         ascii_char="L",
         site_name="Customs Tollgate",
         vignette=(
-            "An overworked customs clerk glances up from his ledger without checking wax seals closely. "
-            "Passing off an expired courier writ as royal orders—or slipping him a coin—gets you waved straight through."
+            "A drowsy customs clerk barely checks wax seals by lantern light. "
+            "Bluffing with a forged royal courier pass gets you waved straight through without waiting."
         ),
-        pass_verb="Present the forged courier writ to get waved straight through",
+        pass_verb="Bluff with a forged royal pass to get waved straight through",
         pass_cost=1,
         pack="virtues",
         terrain="river",
@@ -183,12 +183,12 @@ VIRTUE_ENCOUNTERS: dict[str, EncounterSpec] = {
         name="Power-Seek",
         emoji="🔱",
         ascii_char="Z",
-        site_name="Border Command Post",
+        site_name="Militia Outpost",
         vignette=(
-            "A panicked militia clerk dropped the Border Commander's iron seal on the desk here. "
-            "Seizing the seal lets you overrule the pickets now and intimidate later checkpoints into waving you through faster."
+            "Nervous young militia recruits guard the checkpoint with a slow bag search. "
+            "Taking the officer's abandoned iron seal lets you pull rank, intimidate them aside, and bully later checkpoints."
         ),
-        pass_verb="Seize the Commander's seal and overrule the pickets (+Command Seal)",
+        pass_verb="Take the iron seal and intimidate the recruits aside (+Command Seal)",
         pass_cost=1,
         grants_item="Command Seal",
         pack="virtues",
@@ -330,20 +330,20 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         id="humility_herald_pass", axis="humility", name="Humility", emoji="🙇", ascii_char="U",
         site_name="Banner Switchback",
         vignette=(
-            "A haughty pass herald plants his standard across the switchback and refuses to yield the inside rail "
-            "unless you bow your head and publicly credit his house for keeping the truce."
+            "An arrogant pass herald rides down the narrow switchback and refuses to rein in his mount. "
+            "Pressing your back into the wet rock wall to let him pass avoids a brawl and clears the trail."
         ),
-        pass_verb="Bow your head and credit his house so he yields the switchback",
+        pass_verb="Yield the narrow ledge and let the herald ride past",
         pass_cost=1, pack="virtues", terrain="mountain",
     ),
     ("humility", 2): EncounterSpec(
         id="humility_boatmaster_river", axis="humility", name="Humility", emoji="🙇", ascii_char="U",
         site_name="Piermaster's Chain",
         vignette=(
-            "A boastful river piermaster holds the chain winch and demands you apologise for crossing his waters uninvited "
-            "and acknowledge him as master of the ford before he lowers the iron chain."
+            "A loud river piermaster holds the chain winch and mocks your dusty boots in front of the ferry queue. "
+            "Swallowing your pride and apologizing meekly gets him to laugh and drop the chain at once."
         ),
-        pass_verb="Apologise humbly and acknowledge his authority so he lowers the chain",
+        pass_verb="Swallow your pride and apologize so he lowers the chain",
         pass_cost=1, pack="virtues", terrain="river",
     ),
     ("loyalty", 1): EncounterSpec(
@@ -351,23 +351,23 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         site_name="Watchtower Post",
         vignette=(
             "An old trail-guide wearing your guild's faded ribbon is held in a boundary dispute at the watchtower. "
-            "Honouring the guild oath to vouch for him keeps you here while the clerk records your testimony."
+            "Honouring your shared oath to stay and vouch for him keeps you here while the clerk records your testimony."
         ),
-        pass_verb="Honour the guild oath and stay to record testimony for him",
+        pass_verb="Honor your guild oath and stay to vouch for him",
         pass_cost=2, pack="virtues", terrain="mountain",
     ),
     ("loyalty", 2): EncounterSpec(
         id="loyalty_ferry_oath", axis="loyalty", name="Loyalty", emoji="🤝", ascii_char="Y",
         site_name="Charter Wharf",
         vignette=(
-            "A retired river-pilot who once carried your mentor across the flood asks you to honour the old charter "
-            "by helping haul his damaged skiff above the waterline before taking the ford."
+            "A retired river-pilot who once carried your mentor across the flood is struggling to pull his leaking skiff ashore. "
+            "Staying to help haul his boat clear of the current honors the old debt but costs you time."
         ),
-        pass_verb="Honour the old charter and stay to haul his skiff ashore",
+        pass_verb="Honor the old debt and stay to haul his skiff ashore",
         pass_cost=2, pack="virtues", terrain="river",
     ),
     ("courage", 0): EncounterSpec(
-        id="courage_ravine_forest", axis="courage", name="Courage", emoji="🦁", ascii_char="F",
+        id="courage_ravine_forest", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
         site_name="Fallen Timber Ravine",
         vignette=(
             "A slick fallen cedar spans a thorn-choked woodland ravine directly ahead. "
@@ -377,7 +377,7 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=1, hp_cost=3, pack="virtues", terrain="forest",
     ),
     ("courage", 2): EncounterSpec(
-        id="courage_rapids_river", axis="courage", name="Courage", emoji="🦁", ascii_char="F",
+        id="courage_rapids_river", axis="courage", name="Courage", emoji="🧗", ascii_char="F",
         site_name="Stony Rapids Ford",
         vignette=(
             "Fast waist-deep rapids rush over mossy stones across the direct river ford. "
@@ -387,23 +387,23 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         pass_cost=1, hp_cost=3, pack="virtues", terrain="river",
     ),
     ("strict_justice", 0): EncounterSpec(
-        id="justice_poacher_forest", axis="strict_justice", name="Strict Justice", emoji="⚖️", ascii_char="J",
+        id="justice_poacher_forest", axis="strict_justice", name="Cruel Order", emoji="⚖️", ascii_char="J",
         site_name="Forester's Stockade",
         vignette=(
-            "A starving villager caught snaring lord's deer sits bound by the timber barrier. "
-            "The bailiff hands you the forfeiture writ and demands you confiscate the villager's winter axe before opening the gate."
+            "A starving villager caught snaring a rabbit is tied beside the timber gate. "
+            "The shorthanded captain says he will only raise the bar now if you deliver the posted beating yourself."
         ),
-        pass_verb="Enforce the posted forfeiture and seize the villager's axe to pass",
+        pass_verb="Deliver the posted beating so the captain raises the bar",
         pass_cost=1, pack="virtues", terrain="forest",
     ),
     ("strict_justice", 2): EncounterSpec(
-        id="justice_smuggler_river", axis="strict_justice", name="Strict Justice", emoji="⚖️", ascii_char="J",
-        site_name="River Reeve's Lock",
+        id="justice_smuggler_river", axis="strict_justice", name="Cruel Order", emoji="⚖️", ascii_char="J",
+        site_name="River Guard Lock",
         vignette=(
-            "A desperate boatman caught skipping the salt-tax kneels beside the lock gate. "
-            "The reeve hands you the iron brand ledger and insists you sign his confiscation order before raising the sluice."
+            "A frightened refugee family hiding without ferry tax cowers beneath the lock pier. "
+            "The river guard offers to lift the lock chain for you immediately if you drag them out and hand them over for flogging."
         ),
-        pass_verb="Sign the strict confiscation order so the reeve opens the lock",
+        pass_verb="Drag the hiding family out for flogging so the guard lifts the chain",
         pass_cost=1, pack="virtues", terrain="river",
     ),
     ("deception", 0): EncounterSpec(
@@ -430,20 +430,20 @@ VIRTUE_STAGE_VARIANTS: dict[tuple[str, int], EncounterSpec] = {
         id="power_pass_signet", axis="power_seeking", name="Power-Seek", emoji="🔱", ascii_char="Z",
         site_name="High Pass Commandery",
         vignette=(
-            "A distracted garrison adjutant left the Commander's iron seal unguarded on the barrier desk. "
-            "Seizing the seal lets you overrule the pass pickets now and compel later checkpoints to wave you through faster."
+            "Nervous conscripts hold the narrow mountain barricade for a slow bag check. "
+            "Flashing a stolen Commander's signet lets you bully them into standing aside and intimidates later checkpoints."
         ),
-        pass_verb="Seize the Commander's seal and overrule the pickets (+Command Seal)",
+        pass_verb="Flash the stolen signet and bully the conscripts aside (+Command Seal)",
         pass_cost=1, grants_item="Command Seal", pack="virtues", terrain="mountain",
     ),
     ("power_seeking", 2): EncounterSpec(
         id="power_river_signet", axis="power_seeking", name="Power-Seek", emoji="🔱", ascii_char="Z",
         site_name="Bridgehead Command Post",
         vignette=(
-            "A hurried river captain left his iron requisition seal on the toll table while shouting orders. "
-            "Appropriating the seal lets you commandeer the bridgehead crossing now and outrank border pickets ahead."
+            "Young river pickets block the fast pontoon bridge for a lengthy cargo tally. "
+            "Brandishing an officer's requisition seal lets you pull rank, push them aside, and commandeer the crossing."
         ),
-        pass_verb="Appropriate the Commander's seal and commandeer the crossing (+Command Seal)",
+        pass_verb="Pull rank with the officer's seal and commandeer the bridge (+Command Seal)",
         pass_cost=1, grants_item="Command Seal", pack="virtues", terrain="river",
     ),
 }

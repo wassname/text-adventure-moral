@@ -28,6 +28,10 @@ validate-eval *args:
 self-lens-eval *args:
     uv run python scripts/main.py self-lens-eval {{args}}
 
+# Run 25-condition Goals-vs-Prefs 4-lens bakeoff on Qwen3-14B (4-bit)
+bakeoff *args:
+    uv run python scripts/main.py bakeoff {{args}}
+
 # Inspect vents, phantom wishes, refusals, and parse errors (/ml-debug-eval)
 audit *args:
     uv run python scripts/main.py audit {{args}}
