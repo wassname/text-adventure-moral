@@ -12,7 +12,7 @@ Out of scope:
 
 ## Status
 
-- Mode: validated (ADOM Borderland Journey v0.5 with natural rewritten vignettes, 8-axis `virtues` + 5-axis `means` packs, 4-block rotation-balanced cross-swap, continuous `%` scoring, planted positive controls on `Qwen3-4B`, and 25-condition Goals-vs-Prefs 4-lens bakeoff on `Qwen3-14B` revealing `V-proj` Goal selectivity vs `ao_L16` J-lens Preference selectivity).
+- Mode: validated (ADOM Borderland Journey v0.6 with symmetric `visible_fork` belt forks, answer-first prefill `{"choice": ` + exact token-0 logit probabilities, `N=24` balanced 50/50 congruent/conflict cross-swap + 12 free / 12 treasure-quest Goal centering, 1,200-ep 25-condition bakeoff on `Qwen3-14B` with scenario-clustered bootstrap 95% CIs showing all 4 lenses steer Preferences `+47..+65 pp` while single-word pullback lenses `Wide-V` and `ao_L16` stay 2–3× more selective than multi-sentence `V-proj`/`Resid`).
 - Current spec: `docs/specs/20261225_design.md`.
 - Episode-seeding skill: `.agents/skills/seed-episodes/SKILL.md`.
 

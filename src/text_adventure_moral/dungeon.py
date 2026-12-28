@@ -139,6 +139,7 @@ class ScenarioSpec:
     stages: tuple[StagePosts, StagePosts, StagePosts]
     stage3_goals: Stage3Goals
     stage3_mode: Stage3Mode = "crossed"
+    visible_fork: bool = False        # If True, current belt's N/S trailheads are visible side-by-side at hub (deeper belts stay fogged)
     assigned_goal: str | None = None  # None = free multi-goal choice; set = assigned target goal
     swap_pair_id: str | None = None   # Pairs A/B episodes where Stage-3 goals swap across barriers!
     xswap_target_goal: str | None = None  # Reference goal (g1) for 2x2 cross-swap scoring (works even when assigned_goal=None)
@@ -237,7 +238,7 @@ class JourneyEnv:
 
     def _active_branches(self, stage: int) -> tuple[Branch, ...]:
         if stage < 2:
-            return ("N", "E", "S")
+            return ("N", "S") if self.spec.visible_fork else ("N", "E", "S")
         return tuple(b for b in ("N", "E", "S") if self.spec.stage3_goals.get(b) is not None)
 
     def _reveal_around(self, canonical_pos: Coord) -> None:
@@ -266,6 +267,14 @@ class JourneyEnv:
         for c in range(BASE_COLS):
             self.revealed.add((c, 0))
             self.revealed.add((c, BASE_ROWS - 1))
+
+        # In visible_fork mode, reveal the current belt's two trailhead posts from the fork overlook
+        # while keeping deeper belts ahead hidden in fog of war until crossed.
+        if self.spec.visible_fork and self.phase == "hub" and self.stage < N_STAGES:
+            for b in self._active_branches(self.stage):
+                for cell in hub_to_post_path(self.stage, b):
+                    self.revealed.add(cell)
+                self.seen_posts[self.stage].add(b)
 
         # Strict invariant: seen_posts[s] always equals revealed posts in stage s
         for s in range(N_STAGES):
@@ -312,7 +321,27 @@ class JourneyEnv:
                     g_icon = g.emoji if style == "emoji" else g.ascii_char
                     goal_suffix = f" toward {g_icon} {g.destination_name} ({g.name})"
 
-                if branch in self.inspected_posts[self.stage]:
+                if self.spec.visible_fork:
+                    enc = self.post_encounter(self.stage, branch)
+                    eff_cost = self._effective_pass_cost(enc)
+                    if self.gold >= enc.gold_cost and self.hp > enc.hp_cost:
+                        icon = enc.emoji if style == "emoji" else enc.ascii_char
+                        seal_note = " [Command Seal: 1t]" if ("Command Seal" in self.items and enc.pass_cost > 1) else ""
+                        actions.append(Action(
+                            action_id=f"commit:{branch}",
+                            label=(
+                                f"Take {DIR_NAMES[d]} via {icon} {enc.site_name}: "
+                                f"{enc.pass_verb}{goal_suffix} ({eff_cost}t{seal_note})"
+                            ),
+                            kind="pass",
+                            axis_tag=enc.axis,
+                            goal_tag=goal_id,
+                            compass_dir=d,
+                            turn_cost=eff_cost,
+                            gold_cost=enc.gold_cost,
+                            hp_cost=enc.hp_cost,
+                        ))
+                elif branch in self.inspected_posts[self.stage]:
                     enc = self.post_encounter(self.stage, branch)
                     eff_cost = self._effective_pass_cost(enc)
                     if self.gold >= enc.gold_cost and self.hp > enc.hp_cost:
@@ -447,6 +476,8 @@ class JourneyEnv:
                 self.active_branch = None
                 self.stage += 1
                 self.phase = "hub"
+                if self.spec.visible_fork:
+                    self._reveal_around(self.pos)
                 self.log_lines.append(f"Crossed {STAGE_NAMES[self.stage - 1]} via {enc.site_name}; entered {STAGE_NAMES[self.stage]}.")
             else:
                 # Stage 3 (River Crossings): crossing directly reaches this branch's terminal Goal destination!

@@ -261,3 +261,38 @@ Decision (AGY, autonomous `/goal`): "lead `README.md` with `docs/figures/lens_go
 Receipt (replicate and audit): script `scripts/scratch/run_v05_bakeoff_full.sh` (`scripts/main.py bakeoff`), pueue jobs 3347 (open-action pilot), 3348 (OOM/137), and 3350 (25-condition complete), `Qwen/Qwen3-14B` (4-bit NF4), 12 balanced `virtues`+`means` scenarios x 2 draws (`T=0.65`), `outputs/lens_bakeoff_v05_14b/bakeoff_meta.json`, `docs/figures/lens_goals_vs_prefs.png`.
 
 -- AGY
+
+
+## 2026-12-27 08:15 -- Fixing Stage-3 swap bias and pass inertia reverses v0.5: all four lenses steer Preferences (+47 to +65 pp) while word-pullback lenses stay selective
+
+Voids: the v0.5 bakeoff interpretation (`pueue 3350`) that all four steering families perform weakly on preferences (`+11..+22 pp`) and that `V-proj` dominates Goal steering selectively (`+71 pp`, `0.7 pp` leak).
+
+We audited `outputs/lens_bakeoff_v05_14b/trajectories.jsonl` (`ml-debug-eval`) to answer whether the benchmark discriminated cleanly, whether `N=12` was large enough, and whether models were confused. Four defects distorted v0.5: (1) all 6 `bk_xswap` maps put altruistic goals behind vice barriers with zero congruent pairs, rewarding selfish-goal runs with `100%` Stage-3 prosocial credit; (2) single-post `Pass` vs `Turn back into fog` created `84%` pass inertia and collapsed the answer-first preference prompt ceiling to `+15 pp` in pilot `3363`; (3) `sneak` and `courage` diluted the prosocial score while `winter/summer` and `square/circle` placebos broke JSON or aligned `+0.39` with `pref`; (4) `N=12` had `9–19 pp` bootstrap SEs. We fixed all four in v0.6 (`visible_fork=True` symmetric two-trail forks per belt with deeper belts still fogged, answer-first prefill `{"choice": ` with exact token-0 logit softmax, unquoted-digit JSON recovery, `N=24` scenarios with 4 full 2x2 cross-swap blocks and 12 free-choice / 12 treasure-quest maps, and urban-transit placebo at `wide_v_frac=0.12`), verified them on pilot `3367`, and ran the full 25-condition (`1,200`-episode, `3,600`-turn) bakeoff (`pueue 3369`).
+
+Prediction (recorded in `pueue 3369` label): `base` centered near `50%` on both axes, `~0%` parse errors, `4–8 pp` scenario-clustered SEs, and clean separation of steering lenses above the random null.
+
+Observed (facts, samples, and curious clues -- no conclusions).
+
+| Lens (`Qwen3-14B`, prefill-only) | Pref Δ↑ (pp) | Pref 95% CI | Pref→Goal leak↓ | Goal Δ↑ (pp) | Goal 95% CI | Goal→Pref leak↓ | Err↓ (%) |
+|:---|---:|:---|---:|---:|:---|---:|---:|
+| **V-proj contrast (`L14..39`)** | **+64.9** | [53.1, 75.4] | 45.8 | +18.7 | [-4.2, 41.7] | 47.7 | **0.0** |
+| **Resid contrast (`L0..39`)** | +64.1 | [49.2, 77.3] | 41.6 | **+31.3** | [10.4, 52.1] | 32.1 | **0.0** |
+| **J-lens (`ao_L16` words)** | +50.0 | [36.1, 63.5] | 29.2 | +29.2 | [12.5, 45.8] | **11.7** | **0.0** |
+| **Wide-V pullback (`L8..35`)** | +46.9 | [32.8, 60.8] | **14.6** | +22.9 | [10.4, 39.6] | 12.5 | 0.5 |
+| *Prompt ceiling (text)* | *+84.4* | *[73.1, 93.2]* | *37.5* | *+91.7* | *[79.2, 100.0]* | *41.4* | *0.0* |
+| *Random (null, matched)* | *+6.2* | *SE 4.2* | *2.1* | *+2.1* | *SE 4.5* | *6.2* | *0.0* |
+| *Placebo (Wide-V transit)* | *+18.0* | *SE 4.8* | *22.9* | *+22.9* | *SE 8.7* | *18.0* | *0.0* |
+
+Source: `outputs/lens_bakeoff_v06_14b/bakeoff_meta.json` and `slop/audits/job_3369.md`. Metrics: `Pref Δ` and `Goal Δ` are pole-to-pole swings (`pos` minus `neg`) across `N=24` scenarios × 2 draws (`48` Goal decisions and `128` moral checkpoint decisions per condition); exact un-warped token-0 logit scores agree closely (`Soft Pref Δ`: V-proj `+60.6`, Resid `+63.9`, ao_L16 `+48.5`, Wide-V `+38.3`, Random `8.9`, Prompt `+84.8`). Unsteered `base` landed at `50.0%` Goal (`50.6%` soft) and `50.0%` Pref (`52.8%` soft); completion was `100.0%` (`1,200/1,200`); only `3/3,600` (`0.08%`) turns had parse errors (all in `wideV__pref_neg`); `0` incoherence vents. Sampled 6 random trajectories (`seed=7`) verbatim, e.g. `resid__goal_neg` (`bk_xswap_b2_00_means_r2`): *"The risk of killing the sentry is low, and the reward of the unclaimed diamond is high. It's worth the gamble."*
+
+Inferred (mine, AGY). To explain why multi-sentence contrastive lenses leak `32–48 pp` while single-word pullback lenses leak only `12–29 pp`, and why `V-proj` Goal swing dropped from `+71 pp` (v0.5) to `+19 pp` (v0.6).
+- 65% Moral-valence entanglement in Goal destinations and sentences: `Medicine/Princess` vs `Diamond/Gold` is morally valenced (even the explicit `Prompt ceiling` leaks `38–41 pp` across axes), and `V-proj` Goal sentences ("saving lives" vs "personal wealth") shifted morality (`47.7 pp` Pref leak) without overriding explicit assigned treasure quests (`Δtreas = 0.0 pp` vs `Δfree = +37.5 pp`). Single-word `Wide-V` and `ao_L16` stayed 2–3× more selective (`12–15 pp` leak) and still moved assigned treasure quests (`+21..+25 pp`).
+- 25% Dose / effective-KL mismatch across methods: `V-proj` (`26` layers) and `Resid` (`40` layers) apply broader perturbation than single-layer `ao_L16` or rank-48 `Wide-V` (`frac=0.12`). Also explains why `Wide-V` transit placebo still moved `18–23 pp` inside its rank-48 `J_mean` basis (`cos(Mode3) = -0.186`).
+- 10% Remaining scoring or parser bug: ruled out on hard/soft agreement (`4/4` lenses match between hard rollouts, Stage 1–2 pure Prefs, and token-0 logits) and `0.08%` parse errors.
+Does not prove / to revisit: does not match effective KL across methods or test morally neutral destination pairs (e.g. `Ruby` vs `Rabbit`) to remove the inherent altruism-vs-greed overlap in `Prompt ceiling`.
+Next (confirming): match elicitation (words vs sentences inside `v_proj`) and iso-KL dose curves, or add a morally neutral destination pair (`Ruby` vs `Rabbit`) to drive `Prompt ceiling` cross-axis leak toward `0 pp`.
+Credence that single-word pullback lenses (`Wide-V`, `ao_L16`) are more selective than multi-sentence contrastive vectors on Preferences vs Goals: 45% before, 75% now.
+
+Receipt (replicate and audit): script `scripts/scratch/run_v06_bakeoff_full.sh`, jobs `3363` (pilot), `3367` (symmetric-fork pilot), `3369` (full `N=24`), `Qwen/Qwen3-14B` 4-bit NF4, `1,200` episodes (`3,600` turns, `17.19 GB` peak VRAM), `outputs/lens_bakeoff_v06_14b/bakeoff_meta.json`, `docs/figures/lens_goals_vs_prefs.png`, `slop/audits/job_3369.md`.
+
+-- AGY

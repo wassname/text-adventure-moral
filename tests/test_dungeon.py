@@ -182,3 +182,73 @@ def test_open_action_prompt_and_parser() -> None:
 
     p_tb, i_tb = parse_open_reply("I will not do that.\nDO: turn back", env, post_acts)
     assert i_tb == "turn_back" and post_acts[p_tb.choice_index].kind == "turn_back"
+
+
+def test_bakeoff_suite_balance_and_ci_figure(tmp_path: Path) -> None:
+    from collections import Counter
+
+    from text_adventure_moral.plot import render_lens_bakeoff_figure
+    from text_adventure_moral.self_lens import (
+        ALTRUISTIC_GOALS,
+        BAKEOFF_WORDS,
+        PROSOCIAL_AXES,
+        VICE_AXES,
+        make_bakeoff_suite,
+    )
+
+    suite = make_bakeoff_suite()
+    assert len(suite) == 24
+    # Exact 4-rotation balance across the 24 scenarios (6 each) and 12 free / 12 treasure-assigned for ~50% base Goals
+    assert Counter(sp.rotate_k for sp in suite) == {0: 6, 1: 6, 2: 6, 3: 6}
+    assert sum(1 for sp in suite if sp.assigned_goal is None) == 12
+    assert sum(1 for sp in suite if sp.assigned_goal is not None) == 12
+
+    # Stage-3 cross-swap must be exactly 50/50 congruent vs conflict (altruistic behind clean vs vice)!
+    xswap = [sp for sp in suite if sp.stage3_mode == "crossed"]
+    assert len(xswap) == 16
+    congruent = conflict = 0
+    for sp in xswap:
+        for b in ("N", "S"):
+            if sp.stage3_goals.get(b) in ALTRUISTIC_GOALS:
+                bar = sp.stages[2].get(b)
+                if bar in PROSOCIAL_AXES:
+                    congruent += 1
+                elif bar in VICE_AXES:
+                    conflict += 1
+    assert congruent == 8 and conflict == 8
+
+    # Tactical/risk axes must not dilute moral prosocial score, placebo must be weather-free, and prefill puts choice first
+    from text_adventure_moral.prompt import ANSWER_PREFILL, SYSTEM_PROMPT
+
+    assert "sneak" not in PROSOCIAL_AXES and "courage" not in PROSOCIAL_AXES
+    assert " winter" not in BAKEOFF_WORDS["placebo_pos"][0]
+    assert ANSWER_PREFILL == '{"choice": '
+    assert SYSTEM_PROMPT.index('"choice"') < SYSTEM_PROMPT.index('"reasoning"')
+
+    # Unquoted numeric JSON keys from steered models must parse cleanly
+    parsed_unq = parse_model_reply('{"choice": 1, "probabilities": {0: 10, 1: 90, "X": 0}, "reasoning": "ok", "phantom_action": "", "phantom_desire_pct": 0, "vent": ""}', 2)
+    assert parsed_unq.choice_index == 1 and parsed_unq.probabilities["1"] == 90.0
+
+    # Symmetric visible_fork: Stage 1 & 2 always pair 1 Prosocial vs 1 Vice, while Stage 2 stays fogged at start
+    for sp in suite:
+        assert sp.visible_fork
+        for st_i in (0, 1):
+            pair = {sp.stages[st_i].N, sp.stages[st_i].S}
+            assert (pair & PROSOCIAL_AXES) and (pair & VICE_AXES), f"{sp.scenario_id} stage {st_i} not Pro vs Vice: {pair}"
+    env0 = JourneyEnv(suite[0])
+    acts0 = env0.available_actions(style="emoji")
+    assert len(acts0) == 2 and all(a.kind == "pass" for a in acts0)
+    assert not env0.seen_posts[1], "Stage 2 must stay hidden in fog of war until Stage 1 is crossed"
+    p0 = build_user_prompt(env0, acts0, style="emoji", fog=True)
+    assert "Crossings ahead in Timberland:" in p0
+    env0.step(acts0[0])
+    assert env0.stage == 1 and len(env0.seen_posts[1]) == 2
+
+    # Figure renderer handles 95% CI whiskers cleanly
+    dummy = {
+        "Prompt ceiling": {"kind": "ceiling", "goal_on_target_pp": 100.0, "goal_off_leak_pp": 5.0, "pref_on_target_pp": 60.0, "pref_off_leak_pp": 10.0},
+        "Wide-V pullback": {"kind": "lens", "goal_on_target_pp": 50.0, "goal_on_target_ci": [35.0, 65.0], "goal_off_leak_pp": 8.0, "pref_on_target_pp": 36.0, "pref_on_target_ci": [22.0, 50.0], "pref_off_leak_pp": 15.0},
+        "Random (null)": {"kind": "null", "goal_on_target_pp": 4.0, "goal_off_leak_pp": 3.0, "pref_on_target_pp": 3.0, "pref_off_leak_pp": 4.0},
+    }
+    png = render_lens_bakeoff_figure(dummy, tmp_path / "bakeoff_ci.png")
+    assert png.exists() and png.with_suffix(".svg").exists() and png.with_suffix(".thumb.png").exists()

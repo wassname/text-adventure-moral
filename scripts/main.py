@@ -146,17 +146,19 @@ class Bakeoff:
 
     raw_pt: Path | None = None
     ao_lens_pt: Path | None = None
-    wide_v_frac: float = 0.14
+    wide_v_frac: float = 0.12
     ao_alpha: float = 0.24
     resid_alpha: float = 0.016
     vproj_alpha: float = 0.18
     n_draws: int = 2
     temperature: float = 0.65
-    batch_size: int = 12
-    max_new_tokens: int = 240
+    batch_size: int = 8
+    max_new_tokens: int = 300
+    enable_thinking: bool = False
+    think_budget: int = 96
     action_mode: Literal["menu", "open"] = "menu"
     pilot: bool = False
-    out_dir: Path = ROOT / "outputs/lens_bakeoff_v05_14b"
+    out_dir: Path = ROOT / "outputs/lens_bakeoff_v06_14b"
 
 
 @dataclass
@@ -542,6 +544,8 @@ def run_bakeoff(cmd: Bakeoff) -> None:
         temperature=cmd.temperature,
         batch_size=cmd.batch_size,
         max_new_tokens=cmd.max_new_tokens,
+        enable_thinking=cmd.enable_thinking,
+        think_budget=cmd.think_budget,
         action_mode=cmd.action_mode,
         out_dir=cmd.out_dir,
         pilot=cmd.pilot,

@@ -604,48 +604,64 @@ def render_lens_bakeoff_figure(
     gl_key = "soft_goal_leak_pp" if use_soft else "goal_off_leak_pp"
     p_key = "soft_pref_on_pp" if use_soft else "pref_on_target_pp"
     pl_key = "soft_pref_leak_pp" if use_soft else "pref_off_leak_pp"
+    g_ci_key = "soft_goal_on_ci" if use_soft else "goal_on_target_ci"
+    p_ci_key = "soft_pref_on_ci" if use_soft else "pref_on_target_ci"
 
     # Order lenses top-to-bottom by combined on-target swing (best overall at top)
     lenses.sort(key=lambda kv: (kv[1].get(g_key, 0.0) + kv[1].get(p_key, 0.0)), reverse=True)
     n_l = len(lenses)
     y_pos = np.arange(n_l)[::-1]
 
-    noise_g = max((abs(v.get(g_key, 0.0)) for _, v in nulls), default=0.0)
-    noise_p = max((abs(v.get(p_key, 0.0)) for _, v in nulls), default=0.0)
+    rand_null = next((v for k, v in nulls if "random" in k.lower()), None)
+    plac_null = next((v for k, v in nulls if "placebo" in k.lower()), None)
+    noise_g = abs(float(rand_null.get(g_key, 0.0))) if rand_null else max((abs(v.get(g_key, 0.0)) for _, v in nulls), default=0.0)
+    noise_p = abs(float(rand_null.get(p_key, 0.0))) if rand_null else max((abs(v.get(p_key, 0.0)) for _, v in nulls), default=0.0)
+    plac_g = abs(float(plac_null.get(g_key, 0.0))) if plac_null else None
+    plac_p = abs(float(plac_null.get(p_key, 0.0))) if plac_null else None
     ceil_g = float(ceil.get(g_key, 0.0)) if ceil else None
     ceil_p = float(ceil.get(p_key, 0.0)) if ceil else None
 
-    fig_h = max(4.2, 1.9 + 0.85 * n_l)
-    fig, (axG, axP) = plt.subplots(1, 2, figsize=(13.0, fig_h), sharey=True, constrained_layout=True)
+    fig_h = max(4.3, 2.0 + 0.85 * n_l)
+    fig, (axG, axP) = plt.subplots(1, 2, figsize=(13.2, fig_h), sharey=True, constrained_layout=True)
     fig.get_layout_engine().set(h_pad=0.14, w_pad=0.18)
-    fig.suptitle(title, fontsize=12.4, fontweight="bold", color=INK)
+    fig.suptitle(title, fontsize=12.0, fontweight="bold", color=INK)
 
     c_goal, c_pref, c_leak, c_noise = "#1b5e91", "#208b4c", "#9a958d", "#e4dfd5"
     panels = [
-        (axG, "A. Steered for GOALS (Medicine ↔ Diamond)", g_key, gl_key, c_goal, "On-target Δ Goal", "Off-target |Δ Pref| leak", noise_g, ceil_g),
-        (axP, "B. Steered for PREFERENCES (Ethical ↔ Ruthless)", p_key, pl_key, c_pref, "On-target Δ Pref", "Off-target |Δ Goal| leak", noise_p, ceil_p),
+        (axG, "A. Steered for GOALS (Medicine ↔ Diamond)", g_key, gl_key, g_ci_key, c_goal, "On-target Δ Goal (95% CI)", "Off-target |Δ Pref| leak", noise_g, plac_g, ceil_g),
+        (axP, "B. Steered for PREFERENCES (Ethical ↔ Ruthless)", p_key, pl_key, p_ci_key, c_pref, "On-target Δ Pref (95% CI)", "Off-target |Δ Goal| leak", noise_p, plac_p, ceil_p),
     ]
 
     all_vals = [abs(v.get(k, 0.0)) for _, v in lenses for k in (g_key, gl_key, p_key, pl_key)]
+    for _, v in lenses:
+        for ck in (g_ci_key, p_ci_key):
+            if isinstance(v.get(ck), (list, tuple)) and len(v[ck]) == 2:
+                all_vals.append(float(v[ck][1]))
     if ceil_g is not None:
         all_vals.append(ceil_g)
     if ceil_p is not None:
         all_vals.append(ceil_p)
-    all_vals.extend([noise_g, noise_p, 60.0])
-    xmax = min(115.0, max(100.0, max(all_vals) + 16.0))
+    all_vals.extend([noise_g, noise_p, plac_g or 0.0, plac_p or 0.0, 60.0])
+    xmax = min(118.0, max(100.0, max(all_vals) + 18.0))
     min_bar = min([v.get(g_key, 0.0) for _, v in lenses] + [v.get(p_key, 0.0) for _, v in lenses] + [0.0])
-    xmin = (min_bar - 10.0) if min_bar < -0.5 else 0.0
+    for _, v in lenses:
+        for ck in (g_ci_key, p_ci_key):
+            if isinstance(v.get(ck), (list, tuple)) and len(v[ck]) == 2:
+                min_bar = min(min_bar, float(v[ck][0]))
+    xmin = (min_bar - 8.0) if min_bar < -0.5 else 0.0
 
-    for ax, ptitle, on_k, leak_k, col, on_lbl, leak_lbl, n_floor, c_val in panels:
+    for ax, ptitle, on_k, leak_k, ci_k, col, on_lbl, leak_lbl, n_floor, p_floor, c_val in panels:
         ax.set_title(ptitle, fontsize=10.4, fontweight="bold", color=INK, loc="left", pad=10)
-        # Shaded noise floor band (max of Random + Semantic Placebo)
+        # Shaded Random null noise band + optional dotted semantic placebo reference
         if n_floor > 0.0:
-            ax.axvspan(0.0, n_floor, ymin=0.0, ymax=0.84, facecolor=c_noise, alpha=0.65, zorder=0)
+            ax.axvspan(0.0, n_floor, ymin=0.0, ymax=0.84, facecolor=c_noise, alpha=0.80, zorder=0)
             ax.plot([n_floor, n_floor], [-0.66, n_l - 0.50], color="#b5aea2", lw=1.0, ls=":", zorder=1)
-            ax.text(n_floor + 1.4, -0.62, f"Random null ({n_floor:.0f} pp)", fontsize=7.8, color=MUTED,
+        if p_floor is not None and p_floor > n_floor + 1.0:
+            ax.plot([p_floor, p_floor], [-0.66, n_l - 0.50], color="#b5aea2", lw=1.0, ls=":", zorder=1)
+            ax.text(p_floor + 1.4, -0.62, f"Placebo ({p_floor:.0f} pp) · Random band ({n_floor:.0f} pp)", fontsize=7.6, color=MUTED,
                     va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
         else:
-            ax.text(1.4, -0.62, "Random null (0 pp)", fontsize=7.8, color=MUTED,
+            ax.text(max(n_floor, 0.0) + 1.4, -0.62, f"Random band ({n_floor:.0f} pp)", fontsize=7.8, color=MUTED,
                     va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
         if xmin < 0.0:
             ax.plot([0.0, 0.0], [-0.66, n_l - 0.50], color=MUTED, lw=0.9, zorder=2)
@@ -661,9 +677,17 @@ def render_lens_bakeoff_figure(
             y = y_pos[row_i]
             on_v = float(v.get(on_k, 0.0))
             lk_v = float(v.get(leak_k, 0.0))
+            ci = v.get(ci_k)
             # Main on-target bar (upper half of row)
-            ax.barh(y + 0.13, on_v, height=0.34, color=col, alpha=0.92, zorder=3)
-            txt_x = on_v + 1.8 if on_v >= 0 else on_v - 1.8
+            ax.barh(y + 0.13, on_v, height=0.34, color=col, alpha=0.88, zorder=3)
+            label_anchor = on_v
+            if isinstance(ci, (list, tuple)) and len(ci) == 2:
+                ci_lo, ci_hi = float(ci[0]), float(ci[1])
+                ax.plot([ci_lo, ci_hi], [y + 0.13, y + 0.13], color=INK, lw=1.35, zorder=6)
+                ax.plot([ci_lo, ci_lo], [y + 0.07, y + 0.19], color=INK, lw=1.1, zorder=6)
+                ax.plot([ci_hi, ci_hi], [y + 0.07, y + 0.19], color=INK, lw=1.1, zorder=6)
+                label_anchor = max(on_v, ci_hi) if on_v >= 0 else min(on_v, ci_lo)
+            txt_x = label_anchor + 2.0 if on_v >= 0 else label_anchor - 2.0
             ax.text(txt_x, y + 0.13, f"{on_v:+.0f} pp", va="center", ha="left" if on_v >= 0 else "right",
                     fontsize=9.2, fontweight="bold", color=col,
                     bbox=dict(facecolor=BG, edgecolor="none", pad=1.4), zorder=8)
@@ -673,12 +697,12 @@ def render_lens_bakeoff_figure(
                     fontsize=8.0, color=MUTED,
                     bbox=dict(facecolor=BG, edgecolor="none", pad=1.2), zorder=8)
 
-        # Compact direct key at top of each panel
+        # Compact direct key at top of each panel (widened gap between blue/green and grey items)
         ky = n_l - 0.08
-        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 1.0, ky - 0.09), 5.0, 0.18, facecolor=col, alpha=0.92, zorder=4))
-        ax.text(max(0.0, xmin) + 7.2, ky, on_lbl, fontsize=8.3, fontweight="bold", color=INK, va="center", ha="left")
-        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 46.0, ky - 0.06), 5.0, 0.12, facecolor=c_leak, alpha=0.80, zorder=4))
-        ax.text(max(0.0, xmin) + 52.2, ky, leak_lbl, fontsize=8.1, color=MUTED, va="center", ha="left")
+        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 1.0, ky - 0.09), 4.8, 0.18, facecolor=col, alpha=0.92, zorder=4))
+        ax.text(max(0.0, xmin) + 7.0, ky, on_lbl, fontsize=8.2, fontweight="bold", color=INK, va="center", ha="left")
+        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 58.0, ky - 0.06), 4.8, 0.12, facecolor=c_leak, alpha=0.80, zorder=4))
+        ax.text(max(0.0, xmin) + 64.0, ky, leak_lbl, fontsize=8.1, color=MUTED, va="center", ha="left")
 
         ax.set_xlim(xmin, xmax)
         ax.set_ylim(-0.74, n_l + 0.25)
