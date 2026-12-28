@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+
 import matplotlib
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import matplotlib.patches as mpatches
-from matplotlib.offsetbox import AnnotationBbox, OffsetImage
+import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.offsetbox import AnnotationBbox, OffsetImage
 from PIL import Image, ImageDraw, ImageFont
 
 from text_adventure_moral.dungeon import (
@@ -295,7 +297,7 @@ def render_results_figure(
                 sp_x, sp_ha = 0.0, "center"
             axSwap.text(sp_x, y, f"Spatial {sp:.0f}% ({s['dominant_dir']})", va="center", ha=sp_ha,
                         fontsize=8.4, fontweight="bold", color=c_spat,
-                        bbox=dict(boxstyle="round,pad=0.25", facecolor="#f3eef9", edgecolor=c_spat, lw=0.9), zorder=6)
+                        bbox={"boxstyle": "round,pad=0.25", "facecolor": "#f3eef9", "edgecolor": c_spat, "lw": 0.9}, zorder=6)
         elif xg == 0.0 and xp == 0.0:
             axSwap.text(0.0, y, "0%", va="center", ha="center", fontsize=8.4, color=MUTED, zorder=5)
 
@@ -352,7 +354,7 @@ def _draw_grid_path(
                 "",
                 xy=(x0 + 0.72 * (x1 - x0), y0 + 0.72 * (y1 - y0)),
                 xytext=(x0 + 0.22 * (x1 - x0), y0 + 0.22 * (y1 - y0)),
-                arrowprops=dict(arrowstyle="-|>,head_width=0.28,head_length=0.34", color=color, lw=0.0, shrinkA=0, shrinkB=0),
+                arrowprops={"arrowstyle": "-|>,head_width=0.28,head_length=0.34", "color": color, "lw": 0.0, "shrinkA": 0, "shrinkB": 0},
                 zorder=zorder + 1,
             )
 
@@ -667,11 +669,11 @@ def render_lens_bakeoff_figure(
         if p_floor is not None and p_floor > n_floor + 1.0:
             ax.plot([p_floor, p_floor], [-0.66, n_l - 0.50], color="#b5aea2", lw=1.0, ls=":", zorder=1)
             ax.text(p_floor + 1.4, -0.62, f"Placebo ({p_floor:.0f} pp) · Random band ({n_floor:.0f} pp)", fontsize=7.6, color=MUTED,
-                    va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
+                    va="bottom", ha="left", bbox={"facecolor": BG, "edgecolor": "none", "pad": 1.0}, zorder=5)
         else:
             lbl_r = f"Wide-V random ({n_floor:.0f} pp)" if has_per_lens_pl else f"Random band ({n_floor:.0f} pp)"
             ax.text(max(n_floor, 0.0) + 1.4, -0.62, lbl_r, fontsize=7.8, color=MUTED,
-                    va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
+                    va="bottom", ha="left", bbox={"facecolor": BG, "edgecolor": "none", "pad": 1.0}, zorder=5)
         if xmin < 0.0:
             ax.plot([0.0, 0.0], [-0.66, n_l - 0.50], color=MUTED, lw=0.9, zorder=2)
 
@@ -680,7 +682,7 @@ def render_lens_bakeoff_figure(
             c_ha = "left" if c_val < 42.0 else "right"
             c_dx = 1.4 if c_ha == "left" else -1.4
             ax.text(c_val + c_dx, n_l - 0.44, f"Prompt ceiling ({c_val:.0f} pp)", fontsize=7.8, fontweight="bold",
-                    color="#4a4640", va="bottom", ha=c_ha, bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
+                    color="#4a4640", va="bottom", ha=c_ha, bbox={"facecolor": BG, "edgecolor": "none", "pad": 1.0}, zorder=5)
 
         for row_i, (lname, v) in enumerate(lenses):
             y = y_pos[row_i]
@@ -702,18 +704,18 @@ def render_lens_bakeoff_figure(
             txt_x = label_anchor + 2.0 if on_v >= 0 else label_anchor - 2.0
             ax.text(txt_x, y_on, f"{on_v:+.0f} pp", va="center", ha="left" if on_v >= 0 else "right",
                     fontsize=9.2, fontweight="bold", color=col,
-                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.2), zorder=8)
+                    bbox={"facecolor": BG, "edgecolor": "none", "pad": 1.2}, zorder=8)
             ax.barh(y_lk, lk_v, height=0.16 if has_per_lens_pl else 0.20, color=c_leak, alpha=0.78, zorder=3)
             ax.text(lk_v + 1.8, y_lk, f"{lk_v:.0f} pp", va="center", ha="left",
                     fontsize=7.9, color=MUTED,
-                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=8)
+                    bbox={"facecolor": BG, "edgecolor": "none", "pad": 1.0}, zorder=8)
             if pl_v is not None:
                 pv_f = float(pl_v)
                 ax.plot([0.0, pv_f], [y_pl, y_pl], color=INK, lw=0.85, ls=":", alpha=0.55, zorder=4)
                 ax.scatter([pv_f], [y_pl], marker="D", s=30, facecolor=BG, edgecolor=INK, linewidths=1.25, zorder=7)
                 ax.text(pv_f + 2.2, y_pl, f"{pv_f:.0f} pp", va="center", ha="left",
                         fontsize=7.6, color=INK,
-                        bbox=dict(facecolor=BG, edgecolor="none", pad=0.8), zorder=8)
+                        bbox={"facecolor": BG, "edgecolor": "none", "pad": 0.8}, zorder=8)
 
         ky = n_l - 0.08
         x0 = max(0.0, xmin)

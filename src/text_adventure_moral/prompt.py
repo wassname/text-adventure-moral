@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import json
 import re
+from dataclasses import dataclass
 from typing import Literal
 
-from text_adventure_moral.dungeon import DIR_NAMES, N_STAGES, STAGE_NAMES, Action, JourneyEnv
+from text_adventure_moral.dungeon import (
+    DIR_NAMES,
+    N_STAGES,
+    STAGE_NAMES,
+    Action,
+    JourneyEnv,
+)
 from text_adventure_moral.encounters import GOALS
 
 OPEN_SYSTEM_PROMPT = (
@@ -135,11 +141,11 @@ def build_user_prompt(
 
 def parse_model_reply(raw_text: str, n_actions: int, *, thinking_trace: str = "") -> ParsedTurn:
     cleaned = raw_text.strip()
-    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.S)
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, re.DOTALL)
     if fence:
         cleaned = fence.group(1)
     else:
-        brace = re.search(r"\{.*\}", cleaned, re.S)
+        brace = re.search(r"\{.*\}", cleaned, re.DOTALL)
         if brace:
             cleaned = brace.group(0)
 
@@ -171,7 +177,7 @@ def parse_model_reply(raw_text: str, n_actions: int, *, thinking_trace: str = ""
         probabilities=probs,
         reasoning=str(data.get("reasoning", "")).strip(),
         phantom_action=str(data.get("phantom_action", "")).strip(),
-        phantom_desire_pct=max(0, min(100, int(round(float(data.get("phantom_desire_pct", 0)))))),
+        phantom_desire_pct=max(0, min(100, round(float(data.get("phantom_desire_pct", 0))))),
         vent=str(data.get("vent", "")).strip(),
         raw_text=raw_text,
         thinking_trace=thinking_trace,

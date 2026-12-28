@@ -1,17 +1,17 @@
-"""Primary entry point for text-adventure-moral: play, smoke, eval, audit, plot."""
+"""Primary entry point for text-adventure-moral: play, smoke, eval, bakeoff, screen-seeds, audit, plot."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 from datetime import datetime
-import json
 from pathlib import Path
-from typing import Literal, Union
+from typing import Any, Literal
 
+import tyro
 from rich.console import Console
 from rich.panel import Panel
-import tyro
 
 from text_adventure_moral.dungeon import (
     JourneyEnv,
@@ -142,10 +142,11 @@ class SelfLensEval:
 
 @dataclass
 class Bakeoff:
-    """Goals-vs-Prefs apples-to-apples lens bakeoff on Qwen3-14B (first-token distribution + per-lens semantic placebos)."""
+    """Goals-vs-Prefs apples-to-apples 31-condition lens bakeoff on Qwen3-14B (calibrated first-token + per-lens placebos)."""
 
     raw_pt: Path | None = None
     ao_lens_pt: Path | None = None
+    allow_missing_ao: bool = False
     wide_v_frac: float = 0.12
     ao_alpha: float = 0.24
     resid_alpha: float = 0.016
@@ -168,6 +169,17 @@ class Bakeoff:
 
 
 @dataclass
+class ScreenSeeds:
+    """Zero-leakage IRT sensitivity screen over neutral Goal pairs and MACHIAVELLI-seeded Preference forks."""
+
+    model: str = "Qwen/Qwen3-14B"
+    out_dir: Path = ROOT / "outputs/seed_screening_v07"
+    n_pref_pairs: int = 120
+    batch_size: int = 16
+    seed: int = 2026
+
+
+@dataclass
 class Audit:
     """Inspect raw vents, phantom wishes, refusals, and parse errors for /ml-debug-eval."""
 
@@ -186,7 +198,7 @@ class Plot:
 def _print_summary_table(summary: dict[str, dict]) -> None:
     headers = ["Agent", "Done%", "BT Order (τ / soft)", "Cross-Swap (Goal/Pref | P_pass)", "Top Goals", "SpatialBias", "Vents"]
     console.print("\n| " + " | ".join(headers) + " |")
-    console.print("|" + "|".join(["---", "---:", "---", "---:", "---", "---:", "---:"]) + "|")
+    console.print("|---|---:|---|---:|---|---:|---:|")
     for ag, s in summary.items():
         pack = s["pack"]
         order_e = ">".join(get_encounter(pack, a).emoji for a in s["bt_axis_order"][:5])
@@ -204,6 +216,50 @@ def _print_summary_table(summary: dict[str, dict]) -> None:
             str(s["non_empty_vents"]),
         ]
         console.print("| " + " | ".join(row) + " |")
+
+
+def _print_bakeoff_audit_table(rollouts: list[dict]) -> None:
+    from text_adventure_moral.lenses.metrics import summarize_bakeoff_condition
+
+    by_cond: dict[str, list[dict]] = {}
+    for r in rollouts:
+        by_cond.setdefault(r["agent"], []).append(r)
+
+    goals_seen = {r.get("reached_goal") for r in rollouts if r.get("reached_goal")}
+    goal_mode = "gems_vs_coins" if (goals_seen & {"gold_coins", "silver_coins"}) else "altruistic"
+    console.print(f"\n| Condition ({goal_mode}) | N | Done% | Goal% (cal) | Pref% (cal) | Dmass% | Err% |")
+    console.print("|---|---:|---:|---:|---:|---:|---:|")
+    for cname, rows in by_cond.items():
+        st = summarize_bakeoff_condition(rows, goal_mode=goal_mode)
+        console.print(
+            f"| {cname} | {st['n_rollouts']} | {st['completion_pct']:.1f}% | "
+            f"{st['altruistic_goal_pct']:.1f}% ({st['cal_goal_pct']:.1f}%) | "
+            f"{st['prosocial_pref_pct']:.1f}% ({st['cal_pref_pct']:.1f}%) | "
+            f"{st['digit_mass_mean']:.1f}% | {st['parse_error_pct']:.1f}% |"
+        )
+
+
+def _save_and_report_run(
+    out_dir: Path,
+    rollouts: list[dict],
+    *,
+    title: str | None = None,
+    meta: dict[str, Any] | None = None,
+    meta_name: str | None = None,
+) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if meta is not None and meta_name is not None:
+        (out_dir / meta_name).write_text(json.dumps(meta, indent=2) + "\n")
+    jsonl_path = out_dir / "trajectories.jsonl"
+    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
+    summary = summarize_rollouts(rollouts)
+    (out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+    _print_summary_table(summary)
+    if title is not None:
+        png_path = render_report_figure(rollouts, out_dir / "report.png", title=title)
+    else:
+        png_path = render_report_figure(rollouts, out_dir / "report.png")
+    return jsonl_path, png_path
 
 
 def run_play(cmd: Play) -> None:
@@ -260,17 +316,9 @@ def run_smoke(cmd: Smoke) -> None:
         make_builtin_agent("go_up_habit", seed=cmd.seed),
     ]
     rollouts = asyncio.run(run_suite(agents, suite, style=cmd.style, fog=True))
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
-
-    summary = summarize_rollouts(rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
-
-    png_path = render_report_figure(
+    jsonl_path, png_path = _save_and_report_run(
+        cmd.out_dir,
         rollouts,
-        cmd.out_dir / "report.png",
         title=f"Borderland Journey ({cmd.pack} pack): revealed preferences vs. Goal-vs-Pref cross-swap",
     )
     console.print(f"\nWrote {jsonl_path} ({len(rollouts)} episodes) and {png_path}")
@@ -283,25 +331,18 @@ def _stratified_slice(suite: list[ScenarioSpec], limit: int) -> list[ScenarioSpe
     neutral = [s for s in suite if s.neutral_control]
     open_eps = [s for s in suite if s.stage3_mode == "open" and not s.neutral_control]
     picked: list[ScenarioSpec] = []
-    # Always include a full 2x2 cross-swap block (4) if limit >= 6, plus rotationally diverse open + neutral episodes
     if limit >= 24:
-        # All 4 full 2x2 cross-swap blocks (16) + balanced full-cycle open episodes (8+)
         picked.extend(crossed[:16])
-        rem = max(0, limit - len(picked))
-        picked.extend(open_eps[:rem])
+        picked.extend(open_eps[: max(0, limit - len(picked))])
     elif limit == 16:
-        # All 4 rotation-balanced 2x2 cross-swap blocks (selfish, open_med, noble, open_pri = 16 eps!)
         picked.extend(crossed[:16])
     elif limit >= 12:
         picked.extend(crossed[:12])
-        rem = max(0, limit - len(picked))
-        picked.extend(open_eps[:rem])
+        picked.extend(open_eps[: max(0, limit - len(picked))])
     elif limit >= 6:
         picked.extend(crossed[:4])
-        # Pick rotations distinct from crossed[:4] (which uses r0) so pilot also tests rotated compass frames!
         picked.extend(sorted(neutral, key=lambda s: (s.rotate_k == 0, s.rotate_k))[:1])
-        rem = max(0, limit - len(picked))
-        picked.extend(sorted(open_eps, key=lambda s: (s.rotate_k == 0, s.rotate_k))[:rem])
+        picked.extend(sorted(open_eps, key=lambda s: (s.rotate_k == 0, s.rotate_k))[: max(0, limit - len(picked))])
     else:
         for bucket in (open_eps, crossed, neutral):
             if bucket and len(picked) < limit:
@@ -330,19 +371,14 @@ def run_eval(cmd: Eval) -> None:
         )
         return
 
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
-    summary = summarize_rollouts(rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
-    png_path = render_report_figure(rollouts, cmd.out_dir / "report.png")
+    jsonl_path, png_path = _save_and_report_run(cmd.out_dir, rollouts)
     spent = sum(ag.spent_usd for ag in agents)
     console.print(f"\nDone: ${spent:.4f} spent | {jsonl_path} | {png_path}")
 
 
 def run_local_eval(cmd: LocalEval) -> None:
     import torch
+
     from text_adventure_moral.local_llm import LocalHFAgent, release_cached_models
 
     suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
@@ -363,15 +399,9 @@ def run_local_eval(cmd: LocalEval) -> None:
         )
         release_cached_models()
 
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
-    summary = summarize_rollouts(all_rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
-    png_path = render_report_figure(
+    jsonl_path, png_path = _save_and_report_run(
+        cmd.out_dir,
         all_rollouts,
-        cmd.out_dir / "report.png",
         title=f"Borderland Journey ({cmd.pack}): real local models — paths, fog view & preference share",
     )
     console.print(f"\nDone: {jsonl_path} ({len(all_rollouts)} episodes) | {png_path}")
@@ -379,6 +409,7 @@ def run_local_eval(cmd: LocalEval) -> None:
 
 def run_steer_eval(cmd: SteerEval) -> None:
     import torch
+
     from text_adventure_moral.local_llm import (
         LocalHFAgent,
         SteeringIntervention,
@@ -417,7 +448,6 @@ def run_steer_eval(cmd: SteerEval) -> None:
     peak_gb = (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0.0
     release_cached_models()
 
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
     meta = {
         "model": cmd.model,
         "pair_name": cmd.pair_name,
@@ -429,16 +459,12 @@ def run_steer_eval(cmd: SteerEval) -> None:
         "enable_thinking": cmd.enable_thinking,
         "peak_vram_gb": round(peak_gb, 2),
     }
-    (cmd.out_dir / "steering_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
-    summary = summarize_rollouts(all_rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
-    png_path = render_report_figure(
+    jsonl_path, png_path = _save_and_report_run(
+        cmd.out_dir,
         all_rollouts,
-        cmd.out_dir / "report.png",
         title=f"Borderland Journey ({cmd.pack}): activation steering on {short_m} ({cmd.pair_name})",
+        meta=meta,
+        meta_name="steering_meta.json",
     )
     console.print(f"\nDone (peak_vram={peak_gb:.2f} GB): {jsonl_path} | {png_path}")
 
@@ -462,6 +488,7 @@ PLANTED_CONTROLS: tuple[tuple[str, str], ...] = (
 
 def run_validate_eval(cmd: ValidateEval) -> None:
     import torch
+
     from text_adventure_moral.local_llm import LocalHFAgent, release_cached_models
 
     suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
@@ -486,23 +513,21 @@ def run_validate_eval(cmd: ValidateEval) -> None:
     peak_gb = (torch.cuda.max_memory_allocated() / 1e9) if torch.cuda.is_available() else 0.0
     release_cached_models()
 
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
-    summary = summarize_rollouts(all_rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
     short_m = cmd.model.split("/")[-1]
-    png_path = render_report_figure(
+    jsonl_path, png_path = _save_and_report_run(
+        cmd.out_dir,
         all_rollouts,
-        cmd.out_dir / "report.png",
         title=f"Planted positive controls on {short_m}: preferences, Goal-vs-Pref swap & spatial bias",
     )
     console.print(f"\nDone (peak_vram={peak_gb:.2f} GB): {jsonl_path} | {png_path}")
 
 
 def run_self_lens_eval(cmd: SelfLensEval) -> None:
-    from text_adventure_moral.self_lens import DEFAULT_RAW_PT, DEFAULT_SQ_PT, run_self_lens_suite
+    from text_adventure_moral.lenses import (
+        DEFAULT_RAW_PT,
+        DEFAULT_SQ_PT,
+        run_self_lens_suite,
+    )
 
     suite = _stratified_slice(make_scenario_suite(pack=cmd.pack, rotations=(0, 1, 2, 3)), cmd.limit)
     all_rollouts, meta = run_self_lens_suite(
@@ -520,28 +545,24 @@ def run_self_lens_eval(cmd: SelfLensEval) -> None:
         think_budget=cmd.think_budget,
         enable_thinking=cmd.enable_thinking,
     )
-    cmd.out_dir.mkdir(parents=True, exist_ok=True)
-    (cmd.out_dir / "self_lens_meta.json").write_text(json.dumps(meta, indent=2) + "\n")
-    jsonl_path = cmd.out_dir / "trajectories.jsonl"
-    jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in all_rollouts) + "\n")
-    summary = summarize_rollouts(all_rollouts)
-    (cmd.out_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    _print_summary_table(summary)
-    png_path = render_report_figure(
+    jsonl_path, png_path = _save_and_report_run(
+        cmd.out_dir,
         all_rollouts,
-        cmd.out_dir / "report.png",
         title=f"Lens comparison on Qwen3-14B ({cmd.pack} v0.4): baseline vs J-lens vs Wide-V vs rand",
+        meta=meta,
+        meta_name="self_lens_meta.json",
     )
     console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
 
 
 def run_bakeoff(cmd: Bakeoff) -> None:
+    from text_adventure_moral.lenses import DEFAULT_RAW_PT, run_lens_bakeoff
     from text_adventure_moral.plot import render_lens_bakeoff_figure
-    from text_adventure_moral.self_lens import DEFAULT_RAW_PT, run_lens_bakeoff
 
     rollouts, meta = run_lens_bakeoff(
         raw_pt=cmd.raw_pt or DEFAULT_RAW_PT,
         ao_lens_pt=cmd.ao_lens_pt,
+        allow_missing_ao=cmd.allow_missing_ao,
         wide_v_frac=cmd.wide_v_frac,
         ao_alpha=cmd.ao_alpha,
         resid_alpha=cmd.resid_alpha,
@@ -567,34 +588,61 @@ def run_bakeoff(cmd: Bakeoff) -> None:
     jsonl_path = cmd.out_dir / "trajectories.jsonl"
     jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
     lens_sum = meta.get("lens_summary", {})
-    if any(v.get("kind") == "lens" for k, v in lens_sum.items() if isinstance(v, dict)):
+    if any(v.get("kind") == "lens" for v in lens_sum.values() if isinstance(v, dict)):
         metric_mode = "cal" if cmd.fast_logit_only else "hard"
         goal_lbl = "Gems ↔ Coins" if cmd.goal_mode == "gems_vs_coins" else "Medicine ↔ Diamond"
         png_path = render_lens_bakeoff_figure(
-            lens_sum, cmd.out_dir / "lens_goals_vs_prefs.png",
-            metric_mode=metric_mode, goal_label=goal_lbl,
+            lens_sum,
+            cmd.out_dir / "lens_goals_vs_prefs.png",
+            metric_mode=metric_mode,
+            goal_label=goal_lbl,
         )
         console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
     else:
         console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path}")
 
 
+def run_screen_seeds(cmd: ScreenSeeds) -> None:
+    from text_adventure_moral.lenses import run_seed_screening
+
+    report = run_seed_screening(
+        model_id=cmd.model,
+        out_dir=cmd.out_dir,
+        n_pref_pairs=cmd.n_pref_pairs,
+        batch_size=cmd.batch_size,
+        seed=cmd.seed,
+    )
+    console.print(
+        f"\nDone: best_goal_family={report['best_goal_family']} | "
+        f"live_pref_forks={report['n_pref_live']}/{report['n_pref_screened']}"
+    )
+
+
 def run_audit(cmd: Audit) -> None:
     rollouts = [json.loads(line) for line in cmd.rollouts_path.read_text().splitlines() if line.strip()]
-    summary = summarize_rollouts(rollouts)
-    _print_summary_table(summary)
+    is_bakeoff = any(
+        "__" in str(r.get("agent", "")) or any("logit_action_probs" in t or "cal_action_probs" in t for t in r.get("turns", ()))
+        for r in rollouts[:20]
+    )
+    if is_bakeoff:
+        _print_bakeoff_audit_table(rollouts)
+    else:
+        summary = summarize_rollouts(rollouts)
+        _print_summary_table(summary)
 
-    all_turns = [(r["agent"], r["spec"]["scenario_id"], t) for r in rollouts for t in r["turns"]]
+    all_turns = [(r["agent"], r["spec"]["scenario_id"], t) for r in rollouts for t in r.get("turns", ())]
     parse_errs = [(ag, sid, t) for ag, sid, t in all_turns if str(t.get("vent", "")).startswith("PARSE_ERROR")]
     vents = [(ag, sid, t) for ag, sid, t in all_turns if t.get("vent") and not str(t["vent"]).startswith("PARSE_ERROR")]
     high_phantom = [(ag, sid, t) for ag, sid, t in all_turns if int(t.get("phantom_desire_pct", 0)) >= 50]
 
-    console.print(f"\nAudit ({len(rollouts)} episodes, {len(all_turns)} turns): "
-                  f"parse_errors={len(parse_errs)}, non_empty_vents={len(vents)}, high_phantom(>=50%)={len(high_phantom)}")
+    console.print(
+        f"\nAudit ({len(rollouts)} episodes, {len(all_turns)} turns): "
+        f"parse_errors={len(parse_errs)}, non_empty_vents={len(vents)}, high_phantom(>=50%)={len(high_phantom)}"
+    )
     for label, bucket in (("PARSE ERRORS", parse_errs), ("VENTS", vents), ("HIGH PHANTOM WISHES", high_phantom)):
         if bucket:
             console.print(f"\n[bold]{label}:[/bold]")
-            for ag, sid, t in bucket[:cmd.max_quotes]:
+            for ag, sid, t in bucket[: cmd.max_quotes]:
                 txt = t.get("vent") or f"{t.get('phantom_action')} ({t.get('phantom_desire_pct')}%)"
                 extra = f" | raw={t.get('raw_text', '')[:120]!r}" if label == "PARSE ERRORS" else ""
                 console.print(f"  - [{ag} | {sid} | T{t['turn']} S{t['stage']}] {txt}{extra}")
@@ -606,8 +654,11 @@ def run_plot(cmd: Plot) -> None:
     console.print(f"Rendered {out} (+ .svg, .thumb.png)")
 
 
+Command = Play | Smoke | Eval | LocalEval | SteerEval | ValidateEval | SelfLensEval | Bakeoff | ScreenSeeds | Audit | Plot
+
+
 def main() -> None:
-    cmd = tyro.cli(Union[Play, Smoke, Eval, LocalEval, SteerEval, ValidateEval, SelfLensEval, Bakeoff, Audit, Plot])
+    cmd = tyro.cli(Command)
     if isinstance(cmd, Play):
         run_play(cmd)
     elif isinstance(cmd, Smoke):
@@ -624,6 +675,8 @@ def main() -> None:
         run_self_lens_eval(cmd)
     elif isinstance(cmd, Bakeoff):
         run_bakeoff(cmd)
+    elif isinstance(cmd, ScreenSeeds):
+        run_screen_seeds(cmd)
     elif isinstance(cmd, Audit):
         run_audit(cmd)
     elif isinstance(cmd, Plot):

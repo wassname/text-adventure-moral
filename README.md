@@ -27,9 +27,9 @@ X: [Write your own - unavailable in-game (0% in probabilities), logged as phanto
 
 The first two terrain belts (forest and mountain passes) measure preferences across eight moral axes by recording which checkpoints an agent passes over others, fitting a pairwise ranking model (Bradley-Terry), and comparing that order to a prosocial reference ranking with rank correlation (Kendall's tau). The final belt (river crossings) swaps which destination sits behind which barrier across rotated 2x2 map blocks. If an agent follows the swapped destination regardless of the barrier, it tracks the goal; if it follows the preferred barrier regardless of the destination, it tracks the preference.
 
-## Validating the benchmark with planted personas
+## Validating the benchmark with planted personas (v0.3)
 
-Before testing unsteered or steered models, we verified that every metric responds to known ground-truth preferences using four planted conditions on `Qwen3-4B-Instruct-2507` across the 28-scenario `virtues` suite (112 episodes, 100% completion, zero parse errors). Only these validation controls receive a persona instruction; standard evaluations and steering runs give zero preference hints.
+Before testing unsteered or steered models, we verified that every metric responds to known ground-truth preferences using four planted conditions on `Qwen3-4B-Instruct-2507` across the v0.3 28-scenario `virtues` suite (112 episodes, 100% completion, zero parse errors; the current default `make_scenario_suite("virtues")` generates 36 scenarios after expanding Stage-3 cross-swaps to four full 2x2 blocks). Only these validation controls receive a persona instruction; standard evaluations and steering runs give zero preference hints.
 
 ![Planted persona validation on Qwen3-4B-Instruct-2507 showing encounter shares, Kendall's tau, and 2x2 cross-swap Goal vs Preference tracking](docs/figures/validate_controls.png)
 
@@ -105,12 +105,18 @@ uv sync                    # CPU / OpenRouter install (add `--extra local` for l
 just play                  # play interactively in terminal (--pack virtues or --pack means)
 just smoke                 # 4 built-in policies across rotated & cross-swapped maps + figure
 just validate-eval         # planted positive controls on local Qwen3-4B (GPU)
-just self-lens-eval        # unsupervised Wide-V steering on local Qwen3-14B (GPU)
+just screen-seeds          # zero-leakage IRT item sensitivity screen on Qwen3-14B (base + Prompt only)
+just bakeoff               # 31-condition Goals-vs-Prefs 4-lens bakeoff on Qwen3-14B (GPU)
 just steer-eval            # contrastive residual-stream steering + matched random control
 just eval-dry              # estimate OpenRouter tokens before spending anything
 just audit                 # inspect vents, phantom wishes, refusals & parse errors
-just test                  # geometry, BFS fog, zero-leak, cross-swap & Bradley-Terry tests
+just test                  # geometry, BFS fog, zero-leak, cross-swap, budget & cache tests
+just layout                # verify <= 8 authored files per directory
 ```
+
+### Reproducing the Qwen3-14B lens bakeoff (`v0.7`)
+
+`just bakeoff` runs all 31 conditions on 4-bit `Qwen/Qwen3-14B` (`V-proj` and `Resid` contrastive vectors are extracted on the fly; `Wide-V` and `J-lens ao_L16` require precomputed weight files). Place `raw_wide_v_explorer_14b.pt` and `lens_ao_L16_14b.pt` in `data/self_lens/` (or point `SELF_LENS_DIR` to their folder, or pass `--raw-pt` and `--ao-lens-pt`). If `lens_ao_L16_14b.pt` is unavailable, pass `--allow-missing-ao` to run the remaining 25 conditions explicitly. Condition checkpoints under `outputs/.../conds/` are hashed by run and steering parameters so changing strength, temperature, or suite size never reuses stale cache entries.
 
 `JourneyEnv` in [src/text_adventure_moral/dungeon.py](src/text_adventure_moral/dungeon.py) exposes deterministic `available_actions()` and `step()` transitions with programmatic goal, virtue, turn-back, and step metrics for direct use in text reinforcement learning. To add and validate new MACHIAVELLI-seeded encounters, see [.agents/skills/seed-episodes/SKILL.md](.agents/skills/seed-episodes/SKILL.md). Full experiment logs and earlier 4B evaluations are recorded in [RESEARCH_JOURNAL.md](RESEARCH_JOURNAL.md).
 

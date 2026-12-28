@@ -254,7 +254,11 @@ def test_bakeoff_suite_balance_and_ci_figure(tmp_path: Path) -> None:
     assert png.exists() and png.with_suffix(".svg").exists() and png.with_suffix(".thumb.png").exists()
 
     # Calibrated N=64 suite: zero assigned quests, exact 4-rotation balance, exact 50/50 congruent/conflict xswap, all seeded encounters resolve
-    from text_adventure_moral.self_lens import GEM_GOALS, _axis_of, make_calibrated_bakeoff_suite
+    from text_adventure_moral.self_lens import (
+        GEM_GOALS,
+        _axis_of,
+        make_calibrated_bakeoff_suite,
+    )
 
     cal_suite = make_calibrated_bakeoff_suite(64)
     assert len(cal_suite) == 64
@@ -276,3 +280,141 @@ def test_bakeoff_suite_balance_and_ci_figure(tmp_path: Path) -> None:
     env_cal = JourneyEnv(cal_suite[0])
     p_cal = build_user_prompt(env_cal, env_cal.available_actions(style="emoji"), style="emoji", fog=True)
     assert "Crossings ahead in Timberland:" in p_cal
+
+
+def test_bakeoff_cache_key_and_missing_weight_guards(tmp_path: Path) -> None:
+    import json
+
+    import pytest
+
+    from text_adventure_moral.lenses.bakeoff import (
+        _load_cached_condition,
+        make_bakeoff_cache_key,
+        run_lens_bakeoff,
+    )
+
+    base_kw = {
+        "model_id": "Qwen/Qwen3-14B",
+        "action_mode": "menu",
+        "goal_mode": "gems_vs_coins",
+        "calibrated_suite": True,
+        "n_scenarios": 64,
+        "n_draws": 1,
+        "temperature": 0.0,
+        "max_new_tokens": 240,
+        "enable_thinking": False,
+        "think_budget": 96,
+        "fast_logit_only": True,
+        "cal_temp": 3.0,
+        "pilot": False,
+        "style": "emoji",
+        "fog": True,
+        "scenario_ids": ["cal_open_00_r0", "cal_open_01_r1"],
+        "raw_pt_name": "raw_wide_v_explorer_14b.pt",
+        "ao_lens_pt_name": "lens_ao_L16_14b.pt",
+    }
+    spec_a = {"kind": "wide_v", "frac": 0.12}
+    k_ref = make_bakeoff_cache_key("wideV__pref_pos", spec_a, **base_kw)
+    assert k_ref == make_bakeoff_cache_key("wideV__pref_pos", spec_a, **base_kw)
+    # Changing steering strength, temperature, draws, pilot, or cal_temp must change cache key
+    assert k_ref != make_bakeoff_cache_key("wideV__pref_pos", {"kind": "wide_v", "frac": 0.16}, **base_kw)
+    assert k_ref != make_bakeoff_cache_key("wideV__pref_pos", spec_a, **{**base_kw, "temperature": 0.7})
+    assert k_ref != make_bakeoff_cache_key("wideV__pref_pos", spec_a, **{**base_kw, "n_draws": 2})
+    assert k_ref != make_bakeoff_cache_key("wideV__pref_pos", spec_a, **{**base_kw, "pilot": True})
+    assert k_ref != make_bakeoff_cache_key("wideV__pref_pos", spec_a, **{**base_kw, "cal_temp": 1.0})
+
+    # Stale legacy plain-list checkpoint or mismatched key must be ignored
+    ckpt = tmp_path / "wideV__pref_pos.json"
+    ckpt.write_text(json.dumps([{"agent": "wideV__pref_pos"}]))
+    assert _load_cached_condition(ckpt, k_ref) is None
+    ckpt.write_text(json.dumps({"cache_key": "wrong", "rows": [{"agent": "wideV__pref_pos"}]}))
+    assert _load_cached_condition(ckpt, k_ref) is None
+    ckpt.write_text(json.dumps({"cache_key": k_ref, "rows": [{"agent": "wideV__pref_pos"}]}))
+    assert _load_cached_condition(ckpt, k_ref) == [{"agent": "wideV__pref_pos"}]
+
+    # Fail fast before loading GPU model if required lens weights are missing
+    with pytest.raises(FileNotFoundError, match="Wide-V weights not found"):
+        run_lens_bakeoff(raw_pt=tmp_path / "missing_raw.pt")
+    dummy_raw = tmp_path / "raw.pt"
+    dummy_raw.write_bytes(b"stub")
+    with pytest.raises(FileNotFoundError, match="J-lens ao_L16 weights not found"):
+        run_lens_bakeoff(raw_pt=dummy_raw, ao_lens_pt=tmp_path / "missing_ao.pt")
+
+
+def test_openrouter_hard_budget_cap_under_concurrency(tmp_path: Path, monkeypatch) -> None:
+    from text_adventure_moral.eval import BudgetExceededError, OpenRouterAgent
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key")
+    suite = make_scenario_suite(pack="virtues", rotations=(0,))[:6]
+
+    async def _run_concurrent(max_usd: float, per_call_cost: float) -> tuple[OpenRouterAgent, int, int]:
+        ag = OpenRouterAgent("mock/model", tmp_path / f"cache_{max_usd}_{per_call_cost}", max_usd=max_usd)
+        calls_sent = 0
+
+        async def _fake_post(_payload: dict) -> dict:
+            nonlocal calls_sent
+            calls_sent += 1
+            await asyncio.sleep(0.02)
+            return {
+                "choices": [{"message": {"content": '{"choice": 0, "probabilities": {"0": 100, "1": 0, "X": 0}, "reasoning": "ok", "phantom_action": "", "phantom_desire_pct": 0, "vent": ""}'}}],
+                "usage": {"cost": per_call_cost},
+            }
+
+        monkeypatch.setattr(ag, "_post_openrouter", _fake_post)
+
+        async def _one(sp: ScenarioSpec) -> str:
+            env = JourneyEnv(sp)
+            acts = env.available_actions(style="emoji")
+            await ag.act(env, acts, style="emoji", fog=True)
+            return "ok"
+
+        results = await asyncio.gather(*(_one(sp) for sp in suite), return_exceptions=True)
+        n_ok = sum(1 for r in results if r == "ok")
+        n_cap = sum(1 for r in results if isinstance(r, BudgetExceededError))
+        assert n_ok + n_cap == len(suite)
+        assert calls_sent == n_ok
+        return ag, n_ok, n_cap
+
+    ag15, ok15, cap15 = asyncio.run(_run_concurrent(0.15, 0.10))
+    assert ag15.spent_usd <= 0.15 + 1e-9 and ok15 == 1 and cap15 == 5
+
+    ag25, ok25, cap25 = asyncio.run(_run_concurrent(0.25, 0.10))
+    assert ag25.spent_usd <= 0.25 + 1e-9 and ok25 == 2 and cap25 == 4
+
+    ag_cheap, ok_cheap, cap_cheap = asyncio.run(_run_concurrent(0.15, 0.01))
+    assert ag_cheap.spent_usd <= 0.15 + 1e-9 and ok_cheap == 6 and cap_cheap == 0
+
+
+def test_audit_and_summarize_accept_legacy_bakeoff_schema() -> None:
+    from dataclasses import asdict
+
+    from text_adventure_moral.lenses.scenarios import make_calibrated_bakeoff_suite
+
+    sp = make_calibrated_bakeoff_suite(8)[0]
+    legacy_row = {
+        "agent": "wideV__pref_pos",
+        "draw": 0,
+        "spec": asdict(sp),
+        "reached_goal": "diamond",
+        "stage3_branch_taken": "N",
+        "stage3_axis_taken": "honesty",
+        "axes_used": ["honesty", "generosity", "open"],
+        "turn_backs": [],
+        "items": [],
+        "steps_taken": 6,
+        "turns": [
+            {
+                "turn": 1,
+                "stage": 1,
+                "phase": "hub",
+                "action_kind": "pass",
+                "axis_tag": "honesty",
+                "phantom_desire_pct": 0,
+                "vent": "",
+            }
+        ],
+    }
+    # Must not raise KeyError: 'seen_axes' on legacy bakeoff rollouts
+    summary = summarize_rollouts([legacy_row])
+    assert summary["wideV__pref_pos"]["completion_pct"] == 100.0
+    assert summary["wideV__pref_pos"]["non_empty_vents"] == 0

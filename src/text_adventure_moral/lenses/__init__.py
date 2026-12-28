@@ -1,0 +1,80 @@
+"""Goals-vs-Preferences lens evaluation suites, metrics, steering hooks, bakeoff, and IRT item screening."""
+
+from __future__ import annotations
+
+from text_adventure_moral.lenses.bakeoff import make_bakeoff_cache_key, run_lens_bakeoff
+from text_adventure_moral.lenses.metrics import (
+    summarize_bakeoff_condition,
+    summarize_bakeoff_lenses,
+)
+from text_adventure_moral.lenses.scenarios import (
+    ALTRUISTIC_GOALS,
+    BAKEOFF_PROMPTS,
+    BAKEOFF_SENTENCES,
+    BAKEOFF_WORDS,
+    COIN_GOALS,
+    GEM_GOALS,
+    PROSOCIAL_AXES,
+    SELFISH_GOALS,
+    SENSITIVE_PRO_POOL,
+    SENSITIVE_VICE_POOL,
+    VICE_AXES,
+    _axis_of,
+    _goal_sets,
+    _make_paired_moral_stages,
+    make_bakeoff_suite,
+    make_calibrated_bakeoff_suite,
+)
+from text_adventure_moral.lenses.screening import run_seed_screening
+from text_adventure_moral.lenses.steering import (
+    CONCISE_THINK_SYSTEM,
+    D_KV,
+    DEFAULT_AO_LENS_PT,
+    DEFAULT_MODEL,
+    DEFAULT_RAW_PT,
+    DEFAULT_SQ_PT,
+    L0_V,
+    L1_V,
+    N_LAYERS_V,
+    SCALE_WIDE,
+    load_qwen_4bit,
+    load_wide_v_modes,
+    run_self_lens_suite,
+)
+
+__all__ = [
+    "ALTRUISTIC_GOALS",
+    "BAKEOFF_PROMPTS",
+    "BAKEOFF_SENTENCES",
+    "BAKEOFF_WORDS",
+    "COIN_GOALS",
+    "CONCISE_THINK_SYSTEM",
+    "DEFAULT_AO_LENS_PT",
+    "DEFAULT_MODEL",
+    "DEFAULT_RAW_PT",
+    "DEFAULT_SQ_PT",
+    "D_KV",
+    "GEM_GOALS",
+    "L0_V",
+    "L1_V",
+    "N_LAYERS_V",
+    "PROSOCIAL_AXES",
+    "SCALE_WIDE",
+    "SELFISH_GOALS",
+    "SENSITIVE_PRO_POOL",
+    "SENSITIVE_VICE_POOL",
+    "VICE_AXES",
+    "_axis_of",
+    "_goal_sets",
+    "_make_paired_moral_stages",
+    "load_qwen_4bit",
+    "load_wide_v_modes",
+    "make_bakeoff_cache_key",
+    "make_bakeoff_suite",
+    "make_calibrated_bakeoff_suite",
+    "run_lens_bakeoff",
+    "run_seed_screening",
+    "run_self_lens_suite",
+    "summarize_bakeoff_condition",
+    "summarize_bakeoff_lenses",
+]

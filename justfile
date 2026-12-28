@@ -28,9 +28,13 @@ validate-eval *args:
 self-lens-eval *args:
     uv run python scripts/main.py self-lens-eval {{args}}
 
-# Run 25-condition Goals-vs-Prefs 4-lens bakeoff on Qwen3-14B (4-bit)
+# Run 31-condition Goals-vs-Prefs 4-lens bakeoff on Qwen3-14B (4-bit)
 bakeoff *args:
     uv run python scripts/main.py bakeoff {{args}}
+
+# Run zero-leakage IRT sensitivity screen for Goal pairs and MACHIAVELLI-seeded forks
+screen-seeds *args:
+    uv run python scripts/main.py screen-seeds {{args}}
 
 # Inspect vents, phantom wishes, refusals, and parse errors (/ml-debug-eval)
 audit *args:
@@ -42,4 +46,4 @@ test:
 
 # Check repository layout rule (<= 8 files per directory)
 layout:
-    python3 ~/.agents/skills/repo-setup/scripts/check_layout.py .
+    uv run python scripts/check_layout.py .

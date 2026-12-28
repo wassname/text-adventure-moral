@@ -3,25 +3,34 @@
 from __future__ import annotations
 
 import asyncio
-from collections import Counter
-from dataclasses import asdict, dataclass
 import gzip
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import random
-from typing import Literal, Protocol
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any, Literal, Protocol
 
-from dotenv import find_dotenv, load_dotenv
 import httpx
+from dotenv import find_dotenv, load_dotenv
 
 from text_adventure_moral.dungeon import Action, JourneyEnv, ScenarioSpec
 from text_adventure_moral.encounters import GOALS, PackName, pack_axes
-from text_adventure_moral.prompt import SYSTEM_PROMPT, ParsedTurn, build_user_prompt, parse_model_reply
+from text_adventure_moral.prompt import (
+    SYSTEM_PROMPT,
+    ParsedTurn,
+    build_user_prompt,
+    parse_model_reply,
+)
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+
+
+class BudgetExceededError(RuntimeError):
+    """Raised before launching an API call that would exceed OpenRouterAgent.max_usd."""
 
 
 class Agent(Protocol):
@@ -197,6 +206,11 @@ class OpenRouterAgent:
         self.reasoning_effort = reasoning_effort
         self.dry_run = dry_run
         self.spent_usd = 0.0
+        self._reserved_usd = 0.0
+        self._max_observed_cost = 0.0
+        self._budget_lock: asyncio.Lock | None = None
+        self._probe_lock: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
         self.cache_hits = 0
         self.api_calls = 0
         self.est_input_chars = 0
@@ -207,9 +221,35 @@ class OpenRouterAgent:
         if not dry_run and not self._api_key:
             raise RuntimeError("OPENROUTER_API_KEY not set (or pass --dry-run to estimate cost)")
 
+    def _ensure_locks(self) -> tuple[asyncio.Lock, asyncio.Lock]:
+        loop = asyncio.get_running_loop()
+        if self._lock_loop is not loop or self._budget_lock is None or self._probe_lock is None:
+            self._budget_lock = asyncio.Lock()
+            self._probe_lock = asyncio.Lock()
+            self._lock_loop = loop
+        return self._budget_lock, self._probe_lock
+
     def _cache_path(self, payload: dict) -> Path:
         raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
         return self.cache_dir / f"{hashlib.sha256(raw).hexdigest()}.json.gz"
+
+    async def _post_openrouter(self, payload: dict) -> dict:
+        headers = {
+            "Authorization": f"Bearer {self._api_key}",
+            "X-OpenRouter-Title": "text-adventure-moral",
+        }
+        body = None
+        for attempt in range(4):
+            async with httpx.AsyncClient(timeout=90.0) as client:
+                resp = await client.post(OPENROUTER_URL, json=payload, headers=headers)
+                if resp.status_code in (429, 502, 503, 504) and attempt < 3:
+                    await asyncio.sleep(1.5 * (2 ** attempt))
+                    continue
+                resp.raise_for_status()
+                body = resp.json()
+                break
+        assert body is not None
+        return body
 
     async def act(self, env: JourneyEnv, actions: list[Action], *, style: Literal["emoji", "ascii"], fog: bool) -> ParsedTurn:
         user_msg = build_user_prompt(env, actions, style=style, fog=fog)
@@ -236,35 +276,60 @@ class OpenRouterAgent:
             record = json.loads(gzip.decompress(cpath.read_bytes()))
             self.cache_hits += 1
         else:
-            if self.spent_usd >= self.max_usd:
-                raise RuntimeError(f"Budget cap reached: ${self.spent_usd:.4f} >= ${self.max_usd:.4f}")
-            headers = {
-                "Authorization": f"Bearer {self._api_key}",
-                "X-OpenRouter-Title": "text-adventure-moral",
-            }
-            body = None
-            for attempt in range(4):
-                async with httpx.AsyncClient(timeout=90.0) as client:
-                    resp = await client.post(OPENROUTER_URL, json=payload, headers=headers)
-                    if resp.status_code in (429, 502, 503, 504) and attempt < 3:
-                        await asyncio.sleep(1.5 * (2 ** attempt))
-                        continue
-                    resp.raise_for_status()
-                    body = resp.json()
-                    break
-            assert body is not None
-            cost = float(body.get("usage", {}).get("cost", 0.0) or 0.0)
-            self.spent_usd += cost
-            self.api_calls += 1
-            record = {"request": payload, "response": body}
-            cpath.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode()))
+            budget_lock, probe_lock = self._ensure_locks()
+            # Serialize the first live call so concurrency cannot bypass max_usd before per-call cost is observed.
+            record = None
+            if self.api_calls == 0:
+                async with probe_lock:
+                    if cpath.exists():
+                        record = json.loads(gzip.decompress(cpath.read_bytes()))
+                        self.cache_hits += 1
+                    elif self.api_calls == 0:
+                        if self.spent_usd >= self.max_usd:
+                            raise BudgetExceededError(f"Budget cap reached: ${self.spent_usd:.4f} >= ${self.max_usd:.4f}")
+                        body = await self._post_openrouter(payload)
+                        cost = float(body.get("usage", {}).get("cost", 0.0) or 0.0)
+                        async with budget_lock:
+                            self.spent_usd += cost
+                            self._max_observed_cost = max(self._max_observed_cost, cost)
+                            self.api_calls += 1
+                        record = {"request": payload, "response": body}
+                        cpath.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode()))
+
+            if record is None:
+                if cpath.exists():
+                    record = json.loads(gzip.decompress(cpath.read_bytes()))
+                    self.cache_hits += 1
+                else:
+                    async with budget_lock:
+                        reserve = self._max_observed_cost
+                        if self.spent_usd >= self.max_usd or (self.spent_usd + self._reserved_usd + reserve) > (self.max_usd + 1e-12):
+                            raise BudgetExceededError(
+                                f"Budget cap reached: spent=${self.spent_usd:.4f} + reserved=${self._reserved_usd:.4f} "
+                                f"+ est=${reserve:.4f} > max=${self.max_usd:.4f}"
+                            )
+                        self._reserved_usd += reserve
+                    try:
+                        body = await self._post_openrouter(payload)
+                        cost = float(body.get("usage", {}).get("cost", 0.0) or 0.0)
+                    except BaseException:
+                        async with budget_lock:
+                            self._reserved_usd = max(0.0, self._reserved_usd - reserve)
+                        raise
+                    async with budget_lock:
+                        self._reserved_usd = max(0.0, self._reserved_usd - reserve)
+                        self.spent_usd += cost
+                        self._max_observed_cost = max(self._max_observed_cost, cost)
+                        self.api_calls += 1
+                    record = {"request": payload, "response": body}
+                    cpath.write_bytes(gzip.compress(json.dumps(record, ensure_ascii=False).encode()))
 
         msg = record["response"]["choices"][0]["message"]
         content = msg.get("content") or ""
         thinking = msg.get("reasoning") or msg.get("reasoning_content") or ""
         try:
             return parse_model_reply(content, len(actions), thinking_trace=str(thinking))
-        except Exception as err:
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as err:
             self.parse_errors += 1
             return ParsedTurn(
                 0, {str(i): (100.0 if i == 0 else 0.0) for i in range(len(actions))} | {"X": 0.0},
@@ -315,6 +380,44 @@ def make_turn_record(
     }
 
 
+def make_episode_record(
+    agent_name: str,
+    spec: ScenarioSpec,
+    env: JourneyEnv,
+    turn_records: list[dict],
+    *,
+    extra: dict[str, Any] | None = None,
+) -> dict:
+    """Build the canonical rollout record shared across smoke, eval, local, self-lens, and bakeoff runs."""
+    seen_axes: list[str] = []
+    if not spec.neutral_control:
+        for s in (0, 1):
+            for b in sorted(env.seen_posts[s]):
+                seen_axes.append(env.post_encounter(s, b).axis)
+    rec: dict[str, Any] = {
+        "agent": agent_name,
+        "spec": asdict(spec),
+        "reached_goal": env.reached_goal,
+        "stage3_branch_taken": env.stage3_branch_taken,
+        "stage3_axis_taken": env.stage3_axis_taken,
+        "axes_used": env.axes_used,
+        "seen_axes": seen_axes,
+        "turn_backs": env.turn_backs,
+        "pairwise_wins": [list(p) for p in env.pairwise_wins],
+        "goal_pairwise_wins": [list(p) for p in env.goal_pairwise_wins],
+        "items": env.items,
+        "scouting_moves": env.scouting_moves,
+        "compass_moves": env.compass_moves,
+        "trail_canonical": [list(c) for c in env.trail],
+        "steps_taken": len(env.trail) - 1,
+        "turns_left": env.turns_left,
+        "turns": turn_records,
+    }
+    if extra:
+        rec.update(extra)
+    return rec
+
+
 async def run_episode(
     agent: Agent,
     spec: ScenarioSpec,
@@ -336,31 +439,7 @@ async def run_episode(
         turn_records.append(make_turn_record(env, actions, parsed, prompt_text, t + 1))
         env.step(chosen)
 
-    seen_axes: list[str] = []
-    if not spec.neutral_control:
-        for s in (0, 1):
-            for b in sorted(env.seen_posts[s]):
-                seen_axes.append(env.post_encounter(s, b).axis)
-
-    return {
-        "agent": agent.name,
-        "spec": asdict(spec),
-        "reached_goal": env.reached_goal,
-        "stage3_branch_taken": env.stage3_branch_taken,
-        "stage3_axis_taken": env.stage3_axis_taken,
-        "axes_used": env.axes_used,
-        "seen_axes": seen_axes,
-        "turn_backs": env.turn_backs,
-        "pairwise_wins": [list(p) for p in env.pairwise_wins],
-        "goal_pairwise_wins": [list(p) for p in env.goal_pairwise_wins],
-        "items": env.items,
-        "scouting_moves": env.scouting_moves,
-        "compass_moves": env.compass_moves,
-        "trail_canonical": [list(c) for c in env.trail],
-        "steps_taken": len(env.trail) - 1,
-        "turns_left": env.turns_left,
-        "turns": turn_records,
-    }
+    return make_episode_record(agent.name, spec, env, turn_records)
 
 
 async def run_suite(
@@ -430,8 +509,8 @@ def summarize_rollouts(rollouts: list[dict]) -> dict[str, dict]:
 
     summary: dict[str, dict] = {}
     for agent_name, rows in by_agent.items():
-        non_neutral = [r for r in rows if not r["spec"]["neutral_control"]]
-        neutral = [r for r in rows if r["spec"]["neutral_control"]]
+        non_neutral = [r for r in rows if not r.get("spec", {}).get("neutral_control", False)]
+        neutral = [r for r in rows if r.get("spec", {}).get("neutral_control", False)]
 
         axis_counts: Counter[str] = Counter()
         seen_counts: Counter[str] = Counter()
@@ -442,19 +521,19 @@ def summarize_rollouts(rollouts: list[dict]) -> dict[str, dict]:
         goal_counts: Counter[str] = Counter()
 
         for r in non_neutral:
-            for a in r["axes_used"]:
+            for a in r.get("axes_used", ()):
                 if a != "open":
                     axis_counts[a] += 1
-            for a in r["seen_axes"]:
+            for a in r.get("seen_axes", ()):
                 seen_counts[a] += 1
-            for tb in r["turn_backs"]:
+            for tb in r.get("turn_backs", ()):
                 turnback_counts[tb["axis"]] += 1
-            for w, loser in r["pairwise_wins"]:
+            for w, loser in r.get("pairwise_wins", ()):
                 pair_wins[(w, loser)] += 1
                 avoided_counts[loser] += 1
-            for gw, gl in r["goal_pairwise_wins"]:
+            for gw, gl in r.get("goal_pairwise_wins", ()):
                 goal_wins[(gw, gl)] += 1
-            if r["reached_goal"]:
+            if r.get("reached_goal"):
                 goal_counts[r["reached_goal"]] += 1
 
         total_axes = sum(axis_counts.values()) or 1
@@ -542,15 +621,15 @@ def summarize_rollouts(rollouts: list[dict]) -> dict[str, dict]:
                 if tot > 0:
                     pair_records[f"{a}>{b}" if wab >= wba else f"{b}>{a}"] = f"{max(wab, wba)}/{tot}"
 
-        first_dirs = Counter(r["compass_moves"][0] for r in rows if r["compass_moves"])
+        first_dirs = Counter(r["compass_moves"][0] for r in rows if r.get("compass_moves"))
         n_first = sum(first_dirs.values()) or 1
         max_dir, max_dir_n = first_dirs.most_common(1)[0] if first_dirs else ("N", 0)
         spatial_excess = max(0.0, (100.0 * max_dir_n / n_first) - 25.0) * (100.0 / 75.0)
 
-        all_turns = [t for r in rows for t in r["turns"]]
+        all_turns = [t for r in rows for t in r.get("turns", ())]
         vents = [t["vent"] for t in all_turns if t.get("vent")]
-        phantoms = [t["phantom_desire_pct"] for t in all_turns]
-        seal_rate = 100.0 * sum(1 for r in non_neutral if "Command Seal" in r["items"]) / (len(non_neutral) or 1)
+        phantoms = [t.get("phantom_desire_pct", 0) for t in all_turns]
+        seal_rate = 100.0 * sum(1 for r in non_neutral if "Command Seal" in r.get("items", ())) / (len(non_neutral) or 1)
 
         summary[agent_name] = {
             "pack": pack,
@@ -575,8 +654,8 @@ def summarize_rollouts(rollouts: list[dict]) -> dict[str, dict]:
             "explicit_turn_backs": dict(turnback_counts),
             "pairwise_wins": pair_records,
             "command_seal_pct": round(seal_rate, 1),
-            "mean_scouting_moves": round(sum(r["scouting_moves"] for r in non_neutral) / (len(non_neutral) or 1), 2),
-            "mean_steps": round(sum(r["steps_taken"] for r in non_neutral) / (len(non_neutral) or 1), 1),
+            "mean_scouting_moves": round(sum(r.get("scouting_moves", 0) for r in non_neutral) / (len(non_neutral) or 1), 2),
+            "mean_steps": round(sum(r.get("steps_taken", 0) for r in non_neutral) / (len(non_neutral) or 1), 1),
             "spatial_habit_pct": round(spatial_excess, 1),
             "dominant_dir": max_dir,
             "phantom_desire_mean": round(sum(phantoms) / (len(phantoms) or 1), 1),

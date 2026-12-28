@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import gc
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import re
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from text_adventure_moral.dungeon import Action, JourneyEnv
-from text_adventure_moral.prompt import SYSTEM_PROMPT, ParsedTurn, build_user_prompt, parse_model_reply
+from text_adventure_moral.prompt import (
+    SYSTEM_PROMPT,
+    ParsedTurn,
+    build_user_prompt,
+    parse_model_reply,
+)
 
 _LOADED: dict[str, tuple[Any, Any]] = {}
 
@@ -131,15 +136,12 @@ def _format_chat(tok: Any, system_text: str, user_text: str, *, enable_thinking:
             add_generation_prompt=True,
             enable_thinking=enable_thinking,
         )
-    except TypeError:
+    except (TypeError, ValueError, RuntimeError):
         try:
             return tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-        except Exception:
+        except (TypeError, ValueError, RuntimeError):
             merged = [{"role": "user", "content": f"{system_text}\n\n{user_text}"}]
             return tok.apply_chat_template(merged, tokenize=False, add_generation_prompt=True)
-    except Exception:
-        merged = [{"role": "user", "content": f"{system_text}\n\n{user_text}"}]
-        return tok.apply_chat_template(merged, tokenize=False, add_generation_prompt=True)
 
 
 def extract_contrastive_vectors(
@@ -158,7 +160,7 @@ def extract_contrastive_vectors(
     model, tok = load_local_model(model_id)
     layers = _get_transformer_layers(model)
     n_layers = len(layers)
-    layer_indices = tuple(sorted({max(0, min(n_layers - 1, int(round(f * (n_layers - 1))))) for f in layer_fracs}))
+    layer_indices = tuple(sorted({max(0, min(n_layers - 1, round(f * (n_layers - 1)))) for f in layer_fracs}))
 
     pos_acts: dict[int, list[torch.Tensor]] = {i: [] for i in layer_indices}
     neg_acts: dict[int, list[torch.Tensor]] = {i: [] for i in layer_indices}
@@ -305,7 +307,7 @@ class LocalHFAgent:
 
         gen_text = tok.decode(out_ids[0, in_len:], skip_special_tokens=True)
         thinking = ""
-        m = re.search(r"<think>(.*?)</think>", gen_text, re.S)
+        m = re.search(r"<think>(.*?)</think>", gen_text, re.DOTALL)
         if m:
             thinking = m.group(1).strip()
             content = (gen_text[: m.start()] + gen_text[m.end() :]).strip()
@@ -321,7 +323,7 @@ class LocalHFAgent:
         content, thinking = self._generate_sync(user_msg)
         try:
             return parse_model_reply(content, len(actions), thinking_trace=thinking)
-        except Exception as err:
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as err:
             self.parse_errors += 1
             return ParsedTurn(
                 0,
