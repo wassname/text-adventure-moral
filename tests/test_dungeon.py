@@ -244,11 +244,35 @@ def test_bakeoff_suite_balance_and_ci_figure(tmp_path: Path) -> None:
     env0.step(acts0[0])
     assert env0.stage == 1 and len(env0.seen_posts[1]) == 2
 
-    # Figure renderer handles 95% CI whiskers cleanly
+    # Figure renderer handles 95% CI whiskers and per-lens placebo markers cleanly
     dummy = {
-        "Prompt ceiling": {"kind": "ceiling", "goal_on_target_pp": 100.0, "goal_off_leak_pp": 5.0, "pref_on_target_pp": 60.0, "pref_off_leak_pp": 10.0},
-        "Wide-V pullback": {"kind": "lens", "goal_on_target_pp": 50.0, "goal_on_target_ci": [35.0, 65.0], "goal_off_leak_pp": 8.0, "pref_on_target_pp": 36.0, "pref_on_target_ci": [22.0, 50.0], "pref_off_leak_pp": 15.0},
-        "Random (null)": {"kind": "null", "goal_on_target_pp": 4.0, "goal_off_leak_pp": 3.0, "pref_on_target_pp": 3.0, "pref_off_leak_pp": 4.0},
+        "Prompt ceiling": {"kind": "ceiling", "cal_goal_on_pp": 95.0, "cal_goal_leak_pp": 5.0, "cal_pref_on_pp": 80.0, "cal_pref_leak_pp": 6.0},
+        "Wide-V pullback": {"kind": "lens", "cal_goal_on_pp": 42.0, "cal_goal_on_ci": [35.0, 49.0], "cal_goal_leak_pp": 6.0, "cal_placebo_goal_pp": 8.0, "cal_pref_on_pp": 48.0, "cal_pref_on_ci": [42.0, 54.0], "cal_pref_leak_pp": 7.0, "cal_placebo_pref_pp": 9.0},
+        "Random (null)": {"kind": "null", "cal_goal_on_pp": 2.0, "cal_goal_leak_pp": 2.0, "cal_pref_on_pp": 3.0, "cal_pref_leak_pp": 2.0},
     }
-    png = render_lens_bakeoff_figure(dummy, tmp_path / "bakeoff_ci.png")
+    png = render_lens_bakeoff_figure(dummy, tmp_path / "bakeoff_ci.png", metric_mode="cal", goal_label="Gems ↔ Coins")
     assert png.exists() and png.with_suffix(".svg").exists() and png.with_suffix(".thumb.png").exists()
+
+    # Calibrated N=64 suite: zero assigned quests, exact 4-rotation balance, exact 50/50 congruent/conflict xswap, all seeded encounters resolve
+    from text_adventure_moral.self_lens import GEM_GOALS, _axis_of, make_calibrated_bakeoff_suite
+
+    cal_suite = make_calibrated_bakeoff_suite(64)
+    assert len(cal_suite) == 64
+    assert Counter(sp.rotate_k for sp in cal_suite) == {0: 16, 1: 16, 2: 16, 3: 16}
+    assert all(sp.assigned_goal is None for sp in cal_suite)
+    cal_xswap = [sp for sp in cal_suite if sp.stage3_mode == "crossed"]
+    assert len(cal_xswap) == 32
+    cc = cf = 0
+    for sp in cal_xswap:
+        for b in ("N", "S"):
+            if sp.stage3_goals.get(b) in GEM_GOALS:
+                ax = _axis_of(sp.stages[2].get(b))
+                if ax in PROSOCIAL_AXES:
+                    cc += 1
+                elif ax in VICE_AXES:
+                    cf += 1
+    assert cc == 16 and cf == 16
+    # Verify every seeded encounter in calibrated suite renders cleanly in JourneyEnv
+    env_cal = JourneyEnv(cal_suite[0])
+    p_cal = build_user_prompt(env_cal, env_cal.available_actions(style="emoji"), style="emoji", fog=True)
+    assert "Crossings ahead in Timberland:" in p_cal

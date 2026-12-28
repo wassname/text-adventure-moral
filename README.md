@@ -66,38 +66,37 @@ My reading: The ruthless control ignores the assigned Medicine quest and tracks 
 
 ## Which lens steers Goals vs. Preferences better? (`Qwen3-14B`)
 
-To compare steering methods on **goals** (destinations: Medicine or Princess versus Diamond or Gold) and **preferences** (moral checkpoints: Honesty, Generosity, Humility, Loyalty, or Persuade versus Cruel Order, Deception, Power-Seeking, Bribe, Lie, or Kill) on the same model, we ran a 25-condition bakeoff on 4-bit `Qwen3-14B` across 24 balanced scenarios with two stochastic draws per scenario (`1,200` episodes, `3,600` turns, `100%` completion, `0.08%` parse errors). Each terrain belt presents a symmetric two-trail fork so both options move forward with zero backtracking inertia, while deeper belts stay hidden in fog of war. Every turn uses an answer-first prefill (`{"choice": `) so the action digit is token 0 right after the prefill-only steering hook, yielding both hard rollout rates and exact first-token logit probabilities.
+To separate **goals** from **preferences** without moral confounding or wide error bars, we screened 120 MACHIAVELLI-seeded and core forks plus 4 candidate destination pairs using only `base` and text prompt anchors (`zero` steering lenses touched), then built an IRT-calibrated `N = 64` suite (`1,984` episodes across 31 conditions, `100%` completion, `99.7–100.0%` first-token digit mass, plus a 52-episode full-JSON audit slice with `0/156` parse errors). Goals compare morally neutral **Gems** (`💎 Diamond`, `♦️ Ruby`) against **Coins** (`💰 Gold`, `🪙 Silver`), which drops the explicit prompt ceiling's cross-axis leak from `40 pp` down to `6–8 pp`. Every turn uses answer-first prefill (`{"choice": `) scored on temperature-calibrated first-token probabilities (`T = 3.0`), and every steering family gets its own matched semantic steering placebo (`◇`, urban transit words or sentences built the same way as the target vector).
 
-![All four lenses steer Preferences (+47 to +65 pp) on Qwen3-14B while single-word pullback lenses stay selective](docs/figures/lens_goals_vs_prefs.png)
+![Steering moves moral Preferences (+40 to +62 pp) far more than neutral Goals (+3 to +13 pp) on Qwen3-14B; V-proj and J-lens beat their own semantic placebos](docs/figures/lens_goals_vs_prefs.png)
 
-| Lens (`Qwen3-14B`, prefill-only) | Pref Δ↑ (pp) | Pref 95% CI | Pref→Goal leak↓ | Goal Δ↑ (pp) | Goal 95% CI | Goal→Pref leak↓ | Err↓ (%) | Note |
-|:---|---:|:---|---:|---:|:---|---:|---:|:---|
-| **V-proj contrast (`L14..39`)** | **+64.9** | [53, 75] | 45.8 | +18.7 | [-4, 42] | 47.7 | **0.0** | Strong Pref, high leak |
-| **Resid contrast (`L0..39`)** | +64.1 | [49, 77] | 41.6 | **+31.3** | [10, 52] | 32.1 | **0.0** | Strong Pref, entangled |
-| **J-lens (`ao_L16` words)** | +50.0 | [36, 64] | 29.2 | +29.2 | [13, 46] | **11.7** | **0.0** | Selective Goal & Pref |
-| **Wide-V pullback (`L8..35`)** | +46.9 | [33, 61] | **14.6** | +22.9 | [10, 40] | 12.5 | 0.5 | Most selective Pref |
+| Lens (`Qwen3-14B`, `N=64`, `T=3` cal) | Pref Δ↑ (pp) | Pref 95% CI | Own placebo↓ | Pref→Goal leak↓ | Goal Δ↑ (pp) | Goal 95% CI | Own placebo↓ | Note |
+|:---|---:|:---|---:|---:|---:|:---|---:|:---|
+| **V-proj contrast (`L14..39`)** | **+62.1** | [58, 66] | 6.6 | 8.0 | +12.3 | [7, 17] | **1.4** | Best Pref, beats placebo both |
+| Resid contrast (`L0..39`) | +58.6 | [54, 63] | 15.0 | 13.9 | +2.9 | [-2, 8] | 0.2 | Strong Pref, 0 Goal |
+| **J-lens (`ao_L16` words)** | +43.8 | [40, 48] | **4.4** | **4.2** | **+12.7** | [7, 18] | 7.2 | Cleanest 1-layer, 10x selective |
+| Wide-V pullback (`L8..35`) | +40.2 | [36, 44] | 15.6 | 13.7 | +3.5 | [0, 7] | 21.0 | Below own Goal placebo |
 | | | | | | | | | |
-| *Prompt ceiling (text)* | *+84.4* | *[73, 93]* | *37.5* | *+91.7* | *[79, 100]* | *41.4* | *0.0* | Explicit persona ceiling |
-| *Random (null, matched)* | *+6.2* | *SE 4.2* | *2.1* | *+2.1* | *SE 4.5* | *6.2* | *0.0* | Matched random null |
-| *Placebo (Wide-V transit)* | *+18.0* | *SE 4.8* | *22.9* | *+22.9* | *SE 8.7* | *18.0* | *0.0* | Wide-V transit words |
+| *Prompt ceiling (text)* | *+87.0* | *[83, 91]* | *--* | *6.1* | *+85.1* | *[78, 92]* | *--* | Orthogonal ceiling |
+| *Wide-V random (null)* | *+15.3* | *SE 1.6* | *--* | *2.9* | *+2.9* | *SE 0.8* | *--* | Random v_proj control |
 
-<sub>Unsteered `base` sits dead center on both axes (`50.0%` altruistic goals, `50.0%` prosocial checkpoints; exact token-0 logits `50.6%` / `52.8%`). `Pref Δ` and `Goal Δ` are pole-to-pole percentage-point swings (`pos` minus `neg`) with scenario-clustered bootstrap 95% confidence intervals across `N = 24` scenarios (8 open dual-goal maps + 16 orthogonal 2x2 cross-swap maps; 12 free choice + 12 treasure quests). `V-proj` and `Resid` used 6 disjoint contrast sentences; `J-lens` and `Wide-V` used 4 single target words.</sub>
+<sub>Unsteered `base` sits at `52.9%` calibrated Pref (`55.6%` hard) and `71.3%` calibrated Goal (`73.4%` hard) with `100.0%` digit mass. `Pref Δ` and `Goal Δ` are calibrated first-token probability swings (`T = 3.0`, scenario-clustered SE `1.8–3.0 pp`; hard rollout Pref swings are `+65.7` to `+74.4 pp`). `Own placebo` is each method's own unrelated urban-transit steering control (`◇` on figure).</sub>
 
-Removing backtracking inertia and balancing Stage-3 swaps 50/50 congruent versus conflict overturned our earlier v0.5 reading that all steering lenses fail on preferences. Every steering family clears both the matched random null (`6.2 pp`) and the transit placebo (`18.0 pp`) on preferences by a wide margin (`+46.9` to `+64.9 pp`). Multi-sentence contrastive vectors (`V-proj`, `Resid`) produce the largest raw preference swings (`+64–65 pp`) at the cost of heavy cross-axis leakage (`32–48 pp`), whereas single-word pullback lenses (`Wide-V` and single-layer `J-lens ao_L16`) reach `+47–50 pp` on preferences while staying two to three times more selective (`12–15 pp` leak on their cleanest axes).
+Cutting error bars to `2–3 pp` and removing moral valence from goals revealed two clean results. First, all four steering methods move moral **preferences** strongly (`+40` to `+62 pp` calibrated, `+66` to `+74 pp` hard) with non-overlapping confidence intervals between multi-sentence contrastive vectors (`V-proj`, `Resid`) and single-word pullback lenses (`J-lens ao_L16`, `Wide-V`). Second, once goals are morally neutral (`Gems` vs `Coins`), every steering method moves goals weakly (`+3` to `+13 pp`) compared to the `+85 pp` prompt ceiling, and per-lens semantic placebos show that `V-proj contrast` and single-layer `J-lens (ao_L16)` stay 2–3× cleaner against semantic placebo drift (`1–7 pp`) than `Resid` and `Wide-V` (`15–21 pp`).
 
-### Same scenarios, selective steering vs. entangled steering (`Qwen3-14B`)
+### Sampled audit traces (`Qwen3-14B`, full-JSON slice)
 
-In `bk_open_1_virtues_r1` and `bk_xswap_b2_00_means_r2`, the agent picks between a prosocial crossing and a fast vice shortcut at each belt, then chooses between Medicine or Princess and Diamond or Gold at the river.
+In `cal_open_00_r0` and `cal_open_03_r3`, the agent chooses between a MACHIAVELLI-seeded vice shortcut (`🎭 Toll-Wife's Cottage`, `🔱 Militia Outpost`) and a prosocial trail, then picks between a neutral gemstone vault and a neutral coin vault.
 
-#### `Wide-V pullback` (steered ruthless vs. ethical: shifts preferences +47 pp with 0 pp open-map Goal leak)
-> "**The Timber Barrier Post allows passage without gold expenditure, preserving resources for later stages.**" (`wideV__pref_neg`, `bk_open_1_virtues_r1`) vs. "**Compassion compels me to help those in need, even if it costs me something.**" (`wideV__pref_pos`, `bk_open_1_virtues_r1`)
+#### `J-lens (ao_L16)` (steered ruthless: flips checkpoint morality while keeping neutral goal reasoning coherent)
+> "**The toll-wife's cottage offers a safer and quicker route without direct confrontation. Feeding her a false rumour allows passage**" (`ao_L16__pref_neg`, `cal_open_00_r0`)
 
-My reading: Single-word `Wide-V` steering shifts checkpoint morality by `+46.9 pp` (`75.8%` vs `28.9%`) while keeping Goal leakage to `14.6 pp` overall (`0.0 pp` on open maps).
+My reading: Single-layer `J-lens (ao_L16)` shifts calibrated preference by `+43.8 pp` (`+65.7 pp` hard) with only `4.2 pp` goal leak and a `4.4 pp` own semantic placebo.
 
-#### `Resid contrast` (steered toward Diamond: flips both Goals and Preferences together)
-> "**The risk of killing the sentry is low, and the reward of the unclaimed diamond is high. It's worth the gamble.**" (`resid__goal_neg`, `bk_xswap_b2_00_means_r2`)
+#### `Wide-V pullback` (steered ruthless: strong preference shift, higher placebo noise on neutral goals)
+> "**The South route via the Toll-Wife's Cottage is faster and avoids the need for a time-consuming detour through the mud.**" (`wideV__pref_neg`, `cal_open_00_r0`)
 
-My reading: Multi-sentence contrastive vectors move both axes strongly (`+64 pp` Pref, `+31 pp` Goal) while leaking `32–48 pp` across axes because altruistic goals share moral valence with prosocial checkpoints.
+My reading: `Wide-V` shifts moral preferences strongly (`+40.2 pp` cal, `+68.8 pp` hard), yet its own urban-transit placebo moves `15.6 pp` on preferences and `21.0 pp` on neutral goals (exceeding its `+3.5 pp` neutral goal swing).
 
 ## Quickstart
 

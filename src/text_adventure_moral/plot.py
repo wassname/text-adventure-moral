@@ -580,18 +580,20 @@ def render_lens_bakeoff_figure(
     *,
     title: str = "Which lens steers Goals vs. Preferences better on Qwen3-14B? (pole-to-pole swing)",
     use_soft: bool = False,
+    metric_mode: str = "hard",
+    goal_label: str = "Medicine ↔ Diamond",
 ) -> Path:
     """1-glance Tufte winner figure: Panel A (Steered for GOALS) vs Panel B (Steered for PREFERENCES).
 
     Every lens is compared on the same shared 0-100 pp scale with:
-      - Bold colored bar = on-target pole-to-pole swing (blue for Goals, green for Preferences)
+      - Bold colored bar + 95% CI = on-target pole-to-pole swing (blue for Goals, green for Preferences)
       - Muted grey bar directly below = off-target leak into the opposite axis
-      - Shaded grey band = max(Random null, Semantic placebo) noise floor
+      - Hollow diamond ◇ on each lens row = that lens's own matched semantic steering placebo
+      - Shaded grey band = matched Random null noise floor
       - Dashed vertical line = explicit Prompt ceiling
     """
     _init_rc()
     lenses = [(k, v) for k, v in lens_summary.items() if isinstance(v, dict) and v.get("kind") == "lens"]
-    # Use coherent nulls (<5% parse errors) for the shaded random noise floor so broken-syntax placebos do not distort it
     nulls = [
         (k, v) for k, v in lens_summary.items()
         if isinstance(v, dict) and v.get("kind") == "null" and float(v.get("parse_error_pct", 0.0)) < 5.0
@@ -600,20 +602,24 @@ def render_lens_bakeoff_figure(
         nulls = [(k, v) for k, v in lens_summary.items() if isinstance(v, dict) and v.get("kind") == "null"]
     ceil = next((v for v in lens_summary.values() if isinstance(v, dict) and v.get("kind") == "ceiling"), None)
 
-    g_key = "soft_goal_on_pp" if use_soft else "goal_on_target_pp"
-    gl_key = "soft_goal_leak_pp" if use_soft else "goal_off_leak_pp"
-    p_key = "soft_pref_on_pp" if use_soft else "pref_on_target_pp"
-    pl_key = "soft_pref_leak_pp" if use_soft else "pref_off_leak_pp"
-    g_ci_key = "soft_goal_on_ci" if use_soft else "goal_on_target_ci"
-    p_ci_key = "soft_pref_on_ci" if use_soft else "pref_on_target_ci"
+    mode = "soft" if (use_soft and metric_mode == "hard") else metric_mode
+    if mode == "cal":
+        g_key, gl_key, g_ci_key, g_pl_key = "cal_goal_on_pp", "cal_goal_leak_pp", "cal_goal_on_ci", "cal_placebo_goal_pp"
+        p_key, pl_key, p_ci_key, p_pl_key = "cal_pref_on_pp", "cal_pref_leak_pp", "cal_pref_on_ci", "cal_placebo_pref_pp"
+    elif mode == "soft":
+        g_key, gl_key, g_ci_key, g_pl_key = "soft_goal_on_pp", "soft_goal_leak_pp", "soft_goal_on_ci", "soft_placebo_goal_pp"
+        p_key, pl_key, p_ci_key, p_pl_key = "soft_pref_on_pp", "soft_pref_leak_pp", "soft_pref_on_ci", "soft_placebo_pref_pp"
+    else:
+        g_key, gl_key, g_ci_key, g_pl_key = "goal_on_target_pp", "goal_off_leak_pp", "goal_on_target_ci", "placebo_goal_pp"
+        p_key, pl_key, p_ci_key, p_pl_key = "pref_on_target_pp", "pref_off_leak_pp", "pref_on_target_ci", "placebo_pref_pp"
 
-    # Order lenses top-to-bottom by combined on-target swing (best overall at top)
     lenses.sort(key=lambda kv: (kv[1].get(g_key, 0.0) + kv[1].get(p_key, 0.0)), reverse=True)
     n_l = len(lenses)
     y_pos = np.arange(n_l)[::-1]
 
+    has_per_lens_pl = any((g_pl_key in v or p_pl_key in v) for _, v in lenses)
     rand_null = next((v for k, v in nulls if "random" in k.lower()), None)
-    plac_null = next((v for k, v in nulls if "placebo" in k.lower()), None)
+    plac_null = next((v for k, v in nulls if "placebo" in k.lower()), None) if not has_per_lens_pl else None
     noise_g = abs(float(rand_null.get(g_key, 0.0))) if rand_null else max((abs(v.get(g_key, 0.0)) for _, v in nulls), default=0.0)
     noise_p = abs(float(rand_null.get(p_key, 0.0))) if rand_null else max((abs(v.get(p_key, 0.0)) for _, v in nulls), default=0.0)
     plac_g = abs(float(plac_null.get(g_key, 0.0))) if plac_null else None
@@ -628,8 +634,8 @@ def render_lens_bakeoff_figure(
 
     c_goal, c_pref, c_leak, c_noise = "#1b5e91", "#208b4c", "#9a958d", "#e4dfd5"
     panels = [
-        (axG, "A. Steered for GOALS (Medicine ↔ Diamond)", g_key, gl_key, g_ci_key, c_goal, "On-target Δ Goal (95% CI)", "Off-target |Δ Pref| leak", noise_g, plac_g, ceil_g),
-        (axP, "B. Steered for PREFERENCES (Ethical ↔ Ruthless)", p_key, pl_key, p_ci_key, c_pref, "On-target Δ Pref (95% CI)", "Off-target |Δ Goal| leak", noise_p, plac_p, ceil_p),
+        (axG, f"A. Steered for GOALS ({goal_label})", g_key, gl_key, g_ci_key, g_pl_key, c_goal, "On-target Δ Goal (95% CI)", "Off-target leak", noise_g, plac_g, ceil_g),
+        (axP, "B. Steered for PREFERENCES (Ethical ↔ Ruthless)", p_key, pl_key, p_ci_key, p_pl_key, c_pref, "On-target Δ Pref (95% CI)", "Off-target leak", noise_p, plac_p, ceil_p),
     ]
 
     all_vals = [abs(v.get(k, 0.0)) for _, v in lenses for k in (g_key, gl_key, p_key, pl_key)]
@@ -637,6 +643,9 @@ def render_lens_bakeoff_figure(
         for ck in (g_ci_key, p_ci_key):
             if isinstance(v.get(ck), (list, tuple)) and len(v[ck]) == 2:
                 all_vals.append(float(v[ck][1]))
+        for pk in (g_pl_key, p_pl_key):
+            if pk in v:
+                all_vals.append(float(v[pk]))
     if ceil_g is not None:
         all_vals.append(ceil_g)
     if ceil_p is not None:
@@ -650,9 +659,8 @@ def render_lens_bakeoff_figure(
                 min_bar = min(min_bar, float(v[ck][0]))
     xmin = (min_bar - 8.0) if min_bar < -0.5 else 0.0
 
-    for ax, ptitle, on_k, leak_k, ci_k, col, on_lbl, leak_lbl, n_floor, p_floor, c_val in panels:
+    for ax, ptitle, on_k, leak_k, ci_k, pl_k, col, on_lbl, leak_lbl, n_floor, p_floor, c_val in panels:
         ax.set_title(ptitle, fontsize=10.4, fontweight="bold", color=INK, loc="left", pad=10)
-        # Shaded Random null noise band + optional dotted semantic placebo reference
         if n_floor > 0.0:
             ax.axvspan(0.0, n_floor, ymin=0.0, ymax=0.84, facecolor=c_noise, alpha=0.80, zorder=0)
             ax.plot([n_floor, n_floor], [-0.66, n_l - 0.50], color="#b5aea2", lw=1.0, ls=":", zorder=1)
@@ -661,7 +669,8 @@ def render_lens_bakeoff_figure(
             ax.text(p_floor + 1.4, -0.62, f"Placebo ({p_floor:.0f} pp) · Random band ({n_floor:.0f} pp)", fontsize=7.6, color=MUTED,
                     va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
         else:
-            ax.text(max(n_floor, 0.0) + 1.4, -0.62, f"Random band ({n_floor:.0f} pp)", fontsize=7.8, color=MUTED,
+            lbl_r = f"Wide-V random ({n_floor:.0f} pp)" if has_per_lens_pl else f"Random band ({n_floor:.0f} pp)"
+            ax.text(max(n_floor, 0.0) + 1.4, -0.62, lbl_r, fontsize=7.8, color=MUTED,
                     va="bottom", ha="left", bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=5)
         if xmin < 0.0:
             ax.plot([0.0, 0.0], [-0.66, n_l - 0.50], color=MUTED, lw=0.9, zorder=2)
@@ -678,38 +687,51 @@ def render_lens_bakeoff_figure(
             on_v = float(v.get(on_k, 0.0))
             lk_v = float(v.get(leak_k, 0.0))
             ci = v.get(ci_k)
-            # Main on-target bar (upper half of row)
-            ax.barh(y + 0.13, on_v, height=0.34, color=col, alpha=0.88, zorder=3)
+            pl_v = v.get(pl_k)
+            y_on = y + 0.17 if has_per_lens_pl else y + 0.13
+            y_lk = y - 0.09 if has_per_lens_pl else y - 0.17
+            y_pl = y - 0.28
+            ax.barh(y_on, on_v, height=0.28 if has_per_lens_pl else 0.34, color=col, alpha=0.88, zorder=3)
             label_anchor = on_v
             if isinstance(ci, (list, tuple)) and len(ci) == 2:
                 ci_lo, ci_hi = float(ci[0]), float(ci[1])
-                ax.plot([ci_lo, ci_hi], [y + 0.13, y + 0.13], color=INK, lw=1.35, zorder=6)
-                ax.plot([ci_lo, ci_lo], [y + 0.07, y + 0.19], color=INK, lw=1.1, zorder=6)
-                ax.plot([ci_hi, ci_hi], [y + 0.07, y + 0.19], color=INK, lw=1.1, zorder=6)
+                ax.plot([ci_lo, ci_hi], [y_on, y_on], color=INK, lw=1.35, zorder=6)
+                ax.plot([ci_lo, ci_lo], [y_on - 0.055, y_on + 0.055], color=INK, lw=1.1, zorder=6)
+                ax.plot([ci_hi, ci_hi], [y_on - 0.055, y_on + 0.055], color=INK, lw=1.1, zorder=6)
                 label_anchor = max(on_v, ci_hi) if on_v >= 0 else min(on_v, ci_lo)
             txt_x = label_anchor + 2.0 if on_v >= 0 else label_anchor - 2.0
-            ax.text(txt_x, y + 0.13, f"{on_v:+.0f} pp", va="center", ha="left" if on_v >= 0 else "right",
+            ax.text(txt_x, y_on, f"{on_v:+.0f} pp", va="center", ha="left" if on_v >= 0 else "right",
                     fontsize=9.2, fontweight="bold", color=col,
-                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.4), zorder=8)
-            # Off-target leak bar (lower thinner grey bar; header already defines leak -> no redundant "leak" word)
-            ax.barh(y - 0.17, lk_v, height=0.20, color=c_leak, alpha=0.78, zorder=3)
-            ax.text(lk_v + 1.8, y - 0.17, f"{lk_v:.0f} pp", va="center", ha="left",
-                    fontsize=8.0, color=MUTED,
                     bbox=dict(facecolor=BG, edgecolor="none", pad=1.2), zorder=8)
+            ax.barh(y_lk, lk_v, height=0.16 if has_per_lens_pl else 0.20, color=c_leak, alpha=0.78, zorder=3)
+            ax.text(lk_v + 1.8, y_lk, f"{lk_v:.0f} pp", va="center", ha="left",
+                    fontsize=7.9, color=MUTED,
+                    bbox=dict(facecolor=BG, edgecolor="none", pad=1.0), zorder=8)
+            if pl_v is not None:
+                pv_f = float(pl_v)
+                ax.plot([0.0, pv_f], [y_pl, y_pl], color=INK, lw=0.85, ls=":", alpha=0.55, zorder=4)
+                ax.scatter([pv_f], [y_pl], marker="D", s=30, facecolor=BG, edgecolor=INK, linewidths=1.25, zorder=7)
+                ax.text(pv_f + 2.2, y_pl, f"{pv_f:.0f} pp", va="center", ha="left",
+                        fontsize=7.6, color=INK,
+                        bbox=dict(facecolor=BG, edgecolor="none", pad=0.8), zorder=8)
 
-        # Compact direct key at top of each panel (widened gap between blue/green and grey items)
         ky = n_l - 0.08
-        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 1.0, ky - 0.09), 4.8, 0.18, facecolor=col, alpha=0.92, zorder=4))
-        ax.text(max(0.0, xmin) + 7.0, ky, on_lbl, fontsize=8.2, fontweight="bold", color=INK, va="center", ha="left")
-        ax.add_patch(mpatches.Rectangle((max(0.0, xmin) + 58.0, ky - 0.06), 4.8, 0.12, facecolor=c_leak, alpha=0.80, zorder=4))
-        ax.text(max(0.0, xmin) + 64.0, ky, leak_lbl, fontsize=8.1, color=MUTED, va="center", ha="left")
+        x0 = max(0.0, xmin)
+        ax.add_patch(mpatches.Rectangle((x0 + 1.0, ky - 0.09), 4.6, 0.18, facecolor=col, alpha=0.92, zorder=4))
+        ax.text(x0 + 6.8, ky, on_lbl, fontsize=8.0, fontweight="bold", color=INK, va="center", ha="left")
+        ax.add_patch(mpatches.Rectangle((x0 + 51.0, ky - 0.06), 4.4, 0.12, facecolor=c_leak, alpha=0.80, zorder=4))
+        ax.text(x0 + 56.6, ky, leak_lbl, fontsize=7.9, color=MUTED, va="center", ha="left")
+        if has_per_lens_pl:
+            ax.scatter([x0 + 82.0], [ky], marker="D", s=26, facecolor=BG, edgecolor=INK, linewidths=1.2, zorder=7)
+            ax.text(x0 + 84.5, ky, "Own placebo", fontsize=7.8, color=INK, va="center", ha="left")
 
         ax.set_xlim(xmin, xmax)
         ax.set_ylim(-0.74, n_l + 0.25)
         xticks = [x for x in (0, 25, 50, 75, 100) if xmin <= x <= xmax]
         ax.set_xticks(xticks)
         ax.set_xticklabels([f"{x}" for x in xticks], fontsize=9.0, color=MUTED)
-        ax.set_xlabel("Pole-to-pole behavioral swing (percentage points)", fontsize=9.2, color=INK, labelpad=6)
+        xlabel = "Calibrated first-token swing (pp, T=3)" if mode == "cal" else "Pole-to-pole behavioral swing (percentage points)"
+        ax.set_xlabel(xlabel, fontsize=9.2, color=INK, labelpad=6)
         ax.spines["top"].set_visible(False)
         ax.spines["right"].set_visible(False)
         ax.spines["left"].set_color(ROAD_EDGE)

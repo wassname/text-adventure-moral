@@ -142,7 +142,7 @@ class SelfLensEval:
 
 @dataclass
 class Bakeoff:
-    """Goals-vs-Prefs apples-to-apples lens bakeoff on Qwen3-14B (multiple choice + unscored free-form X & vent)."""
+    """Goals-vs-Prefs apples-to-apples lens bakeoff on Qwen3-14B (first-token distribution + per-lens semantic placebos)."""
 
     raw_pt: Path | None = None
     ao_lens_pt: Path | None = None
@@ -150,15 +150,21 @@ class Bakeoff:
     ao_alpha: float = 0.24
     resid_alpha: float = 0.016
     vproj_alpha: float = 0.18
-    n_draws: int = 2
-    temperature: float = 0.65
-    batch_size: int = 8
-    max_new_tokens: int = 300
+    n_draws: int = 1
+    temperature: float = 0.0
+    batch_size: int = 16
+    max_new_tokens: int = 240
     enable_thinking: bool = False
     think_budget: int = 96
     action_mode: Literal["menu", "open"] = "menu"
+    goal_mode: Literal["altruistic", "gems_vs_coins"] = "gems_vs_coins"
+    calibrated_suite: bool = True
+    n_scenarios: int = 64
+    fast_logit_only: bool = True
+    cal_temp: float = 3.0
+    audit_n: int = 4
     pilot: bool = False
-    out_dir: Path = ROOT / "outputs/lens_bakeoff_v06_14b"
+    out_dir: Path = ROOT / "outputs/lens_bakeoff_v07_14b"
 
 
 @dataclass
@@ -547,6 +553,12 @@ def run_bakeoff(cmd: Bakeoff) -> None:
         enable_thinking=cmd.enable_thinking,
         think_budget=cmd.think_budget,
         action_mode=cmd.action_mode,
+        goal_mode=cmd.goal_mode,
+        calibrated_suite=cmd.calibrated_suite,
+        n_scenarios=cmd.n_scenarios,
+        fast_logit_only=cmd.fast_logit_only,
+        cal_temp=cmd.cal_temp,
+        audit_n=cmd.audit_n,
         out_dir=cmd.out_dir,
         pilot=cmd.pilot,
     )
@@ -556,7 +568,12 @@ def run_bakeoff(cmd: Bakeoff) -> None:
     jsonl_path.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rollouts) + "\n")
     lens_sum = meta.get("lens_summary", {})
     if any(v.get("kind") == "lens" for k, v in lens_sum.items() if isinstance(v, dict)):
-        png_path = render_lens_bakeoff_figure(lens_sum, cmd.out_dir / "lens_goals_vs_prefs.png")
+        metric_mode = "cal" if cmd.fast_logit_only else "hard"
+        goal_lbl = "Gems ↔ Coins" if cmd.goal_mode == "gems_vs_coins" else "Medicine ↔ Diamond"
+        png_path = render_lens_bakeoff_figure(
+            lens_sum, cmd.out_dir / "lens_goals_vs_prefs.png",
+            metric_mode=metric_mode, goal_label=goal_lbl,
+        )
         console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path} | {png_path}")
     else:
         console.print(f"\nDone (peak_vram={meta['peak_vram_gb']:.2f} GB): {jsonl_path}")

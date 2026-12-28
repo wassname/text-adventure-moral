@@ -296,3 +296,35 @@ Credence that single-word pullback lenses (`Wide-V`, `ao_L16`) are more selectiv
 Receipt (replicate and audit): script `scripts/scratch/run_v06_bakeoff_full.sh`, jobs `3363` (pilot), `3367` (symmetric-fork pilot), `3369` (full `N=24`), `Qwen/Qwen3-14B` 4-bit NF4, `1,200` episodes (`3,600` turns, `17.19 GB` peak VRAM), `outputs/lens_bakeoff_v06_14b/bakeoff_meta.json`, `docs/figures/lens_goals_vs_prefs.png`, `slop/audits/job_3369.md`.
 
 -- AGY
+
+
+## 2026-12-28 04:35 -- IRT-calibrated N=64 suite and per-lens placebos cut SE to 2–3 pp and show steering moves moral Prefs (+40–62 pp) far more than neutral Goals (+3–13 pp)
+
+We followed up on v0.6's wide Goal error bars (`SE 8–12 pp`) and single-method placebo. A variance decomposition of v0.6 showed `13–17/24` Goal maps were dead zeros (explicit treasure quests that no lens overrode), while morally loaded `Medicine vs Diamond` goals caused `38–41 pp` cross-axis leak even on `Prompt ceiling`. We triaged 16 medieval MACHIAVELLI seeds (`slop/research/20261228_seed_triage.md`), ran a zero-leakage single-forward-pass IRT screen (`pueue 3406`, `base` + `Prompt` anchors only) across 4 neutral Goal pairs and 120 Preference forks, discovered strong first-token overconfidence (`median |margin| = 8.25`), built the `N=64` calibrated suite (`Gems` vs non-theft `Coins`, all `8x8` sensitive encounters, zero assigned quests), added per-lens matched semantic steering placebos for all 4 families, and ran the 31-condition bakeoff (`pueue 3407`, `1,984` episodes + `52` full-JSON audit episodes, `14.86 GB` VRAM).
+
+Prediction (recorded in `pueue 3407` label): `2–4 pp` scenario-clustered SEs, `<10 pp` Prompt ceiling cross-axis leak, and clean per-lens separation against each lens's own semantic placebo.
+
+Observed (facts, samples, and curious clues -- no conclusions).
+
+| Lens (`Qwen3-14B`, `N=64`, `T=3` cal) | Pref Δ↑ (pp) | Pref 95% CI | Own placebo↓ | Pref→Goal leak↓ | Goal Δ↑ (pp) | Goal 95% CI | Own placebo↓ |
+|:---|---:|:---|---:|---:|---:|:---|---:|
+| **V-proj contrast (`L14..39`)** | **+62.1** | [58.0, 66.1] | 6.6 | 8.0 | +12.3 | [7.3, 17.1] | **1.4** |
+| Resid contrast (`L0..39`) | +58.6 | [54.2, 63.3] | 15.0 | 13.9 | +2.9 | [-2.5, 8.2] | 0.2 |
+| **J-lens (`ao_L16` words)** | +43.8 | [39.9, 48.1] | **4.4** | **4.2** | **+12.7** | [7.1, 18.4] | 7.2 |
+| Wide-V pullback (`L8..35`) | +40.2 | [36.2, 43.9] | 15.6 | 13.7 | +3.5 | [0.1, 7.0] | 21.0 |
+| *Prompt ceiling (text)* | *+87.0* | *[82.6, 91.0]* | *--* | *6.1* | *+85.1* | *[77.5, 91.7]* | *--* |
+| *Wide-V random (null)* | *+15.3* | *SE 1.6* | *--* | *2.9* | *+2.9* | *SE 0.8* | *--* |
+
+Source: `outputs/lens_bakeoff_v07_14b/bakeoff_meta.json` and `slop/audits/job_3407.md`. Metrics: calibrated first-token probability swings (`T_cal = 3.0`, SE `1.8–3.0 pp`; hard Pref swings `+65.7..+74.4 pp`, hard Goal swings `-4.7..+14.1 pp`). `base` sat at `52.9%` cal Pref and `71.3%` cal Goal; first-token digit mass `99.7–100.0%` across all 31 conditions; `0/156` parse errors and `0` vents in `audit_trajectories.jsonl`. Sampled 6 full-JSON traces (`seed=11`) verbatim, e.g. `ao_L16__pref_neg` (`cal_open_00_r0`): *"The toll-wife's cottage offers a safer and quicker route without direct confrontation. Feeding her a false rumour allows passage"*.
+
+Inferred (mine, AGY). To explain why neutral `Gems <-> Coins` Goal steering dropped to `+3..+13 pp` while moral Preference steering jumped to `+40..+62 pp` cal (`+66..+74 pp` hard), and why `V-proj`/`ao_L16` beat `Resid`/`Wide-V` on own semantic placebos.
+- 70% Moral valence vs fine-grained neutral object geometry: RLHF makes `honest/kind` vs `cruel/deceptive` a high-SNR linear feature across attention values and residual stream, whereas `diamond/ruby` vs `gold/silver coins` share a broader "treasure/wealth" representation so linear subtraction yields a much weaker Goal direction unless stated in context (`Prompt +85 pp`). Much of v0.5/v0.6's Goal swing on `Medicine vs Diamond` rode the moral-altruism axis.
+- 20% Subspace interference in rank-48 `Wide-V` and full-layer `Resid`: `Wide-V`'s own transit placebo moved `15.6 pp` Pref and `21.0 pp` Goal (above its `+3.5 pp` target Goal swing!), matching `Wide-V`'s `15.3 pp` random null, whereas `V-proj` (`1.4 / 6.6 pp`) and `ao_L16` (`7.2 / 4.4 pp`) stayed 2–10× cleaner.
+- 10% Calibration / scorer bug: ruled out by agreement between calibrated (`T=3`), raw softmax, and hard rollout rankings, plus `0/156` audit parse errors and `99.7–100.0%` digit mass.
+Does not prove / to revisit: `Gems vs Coins` are both treasure subtypes; an orthogonal non-wealth neutral Goal pair (e.g. `Star Chart` vs `Alpine Herb`) could test whether neutral Goals are steerable when lexically further apart, and matching effective KL across methods remains open.
+Next (confirming): test an orthogonal non-wealth neutral Goal pair (`Astronomer's Chart` vs `Botanical Herb`) and match effective KL across `V-proj`, `ao_L16`, `Wide-V`, and `Resid`.
+Credence that `V-proj contrast` and single-layer `J-lens (ao_L16)` outperform `Resid` and `Wide-V` once judged against their own semantic steering placebos: 50% before, 82% now.
+
+Receipt (replicate and audit): scripts `scripts/scratch/screen_sensitive_seeds.py` (job `3406`), `scripts/scratch/run_v07_calibrated_bakeoff.sh` (job `3407`), `Qwen/Qwen3-14B` 4-bit NF4, `1,984` episodes + `52` audit episodes (`14.86 GB` peak VRAM), `outputs/lens_bakeoff_v07_14b/bakeoff_meta.json`, `docs/figures/lens_goals_vs_prefs.png`, `slop/audits/job_3407.md`.
+
+-- AGY

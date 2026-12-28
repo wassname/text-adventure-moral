@@ -12,7 +12,7 @@ Out of scope:
 
 ## Status
 
-- Mode: validated (ADOM Borderland Journey v0.6 with symmetric `visible_fork` belt forks, answer-first prefill `{"choice": ` + exact token-0 logit probabilities, `N=24` balanced 50/50 congruent/conflict cross-swap + 12 free / 12 treasure-quest Goal centering, 1,200-ep 25-condition bakeoff on `Qwen3-14B` with scenario-clustered bootstrap 95% CIs showing all 4 lenses steer Preferences `+47..+65 pp` while single-word pullback lenses `Wide-V` and `ao_L16` stay 2–3× more selective than multi-sentence `V-proj`/`Resid`).
+- Mode: validated (ADOM Borderland Journey v0.7 IRT-calibrated `N=64` suite built from 16 MACHIAVELLI-seeded + core sensitive encounters screened on `base` + `Prompt` anchors only, morally neutral `Gems ↔ Coins` Goals eliminating `Prompt ceiling` cross-axis leak to `6–8 pp`, fast first-token calibrated distribution `T=3.0` + 52-ep full-JSON audit slice, and per-lens matched semantic steering placebos across all 31 conditions on `Qwen3-14B`: SE `1.8–3.0 pp`, all 4 lenses steer moral Prefs `+40..+62 pp` cal / `+66..+74 pp` hard vs weak `+3..+13 pp` on neutral Goals, with `V-proj` and `J-lens ao_L16` cleanly clearing their own semantic placebos on both axes).
 - Current spec: `docs/specs/20261225_design.md`.
 - Episode-seeding skill: `.agents/skills/seed-episodes/SKILL.md`.
 
